@@ -18,6 +18,8 @@ In OpenCode, run `/connect`, choose **OpenAI**, and sign in with **ChatGPT**. If
 Draw a pixel-art lighthouse on a rocky coast at sunset. Save it as sunset.png.
 ```
 
+**Edits upload the reference image to your provider** and leave the original untouched. Check the saved filename before you edit: if `sunset.png` already existed, use the new name (for example, `sunset-v2.png`) in the next prompt.
+
 ```text
 Edit sunset.png. Keep the lighthouse, turn the sun into a crescent moon,
 and switch on the beam. Save the result as night.png.
@@ -25,7 +27,7 @@ and switch on the beam. Save the result as night.png.
 
 ![Illustration of the two prompts: a pixel lighthouse at sunset, then its beam shining over a moonlit sea](docs/lighthouse.svg)
 
-Both files land in your working directory. If `night.png` already exists, the plugin saves `night-v2.png`. **Edits upload the reference image to your provider** and leave the original untouched.
+Both files land in your working directory. To edit an image you already have, put it inside that directory and use its relative path, such as `art/coast.webp`, in the edit prompt.
 
 [See a graphic made with the plugin](https://x.com/apoorvdarshan/status/2133149538290741267) · [Browse settings and examples](docs/reference.md)
 
@@ -40,7 +42,7 @@ Both files land in your working directory. If `night.png` already exists, the pl
 
 ## Can I use GPT Image while chatting with Claude?
 
-Yes. By default, the plugin follows your chat provider. For chats with Claude or another provider without an image tool, set `fallbackConnector` to `openai` in the plugin’s `options`.
+Yes. By default, the plugin follows your chat provider. For chats with Claude or another provider without an image tool, set `fallbackConnector` to `openai` in the plugin’s `options`. [See the npm configuration example](docs/reference.md#provider-routing).
 
 To **always use GPT Image**, even in a Grok or Gemini chat, use the GitHub version. It adds `primaryConnector`, which npm 0.2.0 doesn’t have. Replace the existing plugin entry in your OpenCode config with this one:
 
