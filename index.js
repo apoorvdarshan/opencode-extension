@@ -45,6 +45,9 @@
  *         Entries whose model is missing, disabled or lacks the effort are
  *         skipped.
  *
+ * codexBarUsage  Opt in to local Claude Agent and Codex subscription checks
+ *         on macOS. Requires CodexBar tracking the same accounts.
+ *
  * log     Optional. Path of the file that records every switch, or false to
  *         record nothing. Default:
  *         ~/.local/share/opencode/log/model-fallback.log
@@ -56,8 +59,8 @@
  *   so). Does not switch on sign-in errors (HTTP 401) or bad requests.
  * - Only the session's own model counts: a failed title or other side request
  *   on a different model does not move the session.
- * - A model that failed in a session is not picked again in that session for
- *   10 minutes, so two chains can't bounce a session back and forth.
+ * - Session cooldowns prevent rapid retries. Optional shared quota checks
+ *   keep exhausted subscriptions out of fallback until their reset.
  * - When no entry is left, OpenCode handles the error as usual.
  * - Changes to the options apply when the config is saved; no restart.
  *
@@ -68,7 +71,8 @@
  * Source: https://github.com/apoorvdarshan/opencode-fallback-chains (MIT)
  */
 import { Plugin } from "@opencode/plugin"
-import { appendFile, mkdir } from "node:fs/promises"
+import { randomUUID } from "node:crypto"
+import { appendFile, mkdir, readFile, rename, writeFile } from "node:fs/promises"
 import { homedir } from "node:os"
 import { dirname, join } from "node:path"
 
@@ -91,6 +95,8 @@ export default Plugin.define({
     }
     const logPath = resolveLogPath(ctx.options?.log)
     const sessions = new Map()
+    const smart = ctx.options?.codexBarUsage === true
+    let pending = Promise.resolve()
 
     await ctx.session.hook("retry", async (event) => {
       try {
@@ -105,13 +111,22 @@ export default Plugin.define({
       const current = toRef(event.model)
       if (await isSideRequest(event.sessionID, current)) return
 
-      const state = remember(event.sessionID, current, Date.now())
+      const state = remember(event.sessionID, current, Date.now(), smart ? failureDelay(event.error) : COOLDOWN_MS)
       const route = state.route
       const chain = route?.remaining ?? chains.get(current.providerID) ?? chainListing(current) ?? chains.get("*")
       if (!chain) return
 
       const available = (await ctx.model.list()).data
-      const choice = pickNext(chain, current, available, state.failed, !!route)
+      let limits = new Map()
+      if (smart) {
+        // Serialize updates from simultaneous retries in this plugin instance.
+        pending = pending.then(() => subscriptionLimits(current, event.error, log)).catch(async () => {
+          await log("usage check failed; using session cooldowns")
+          return new Map()
+        })
+        limits = await pending
+      }
+      const choice = pickNext(chain, current, available, state.failed, !!route, limits)
       const reason = describe(event.error)
       if (!choice) {
         await log(`exhausted session=${event.sessionID} agent=${event.agent} model=${format(current)} ${reason}`)
@@ -145,7 +160,7 @@ export default Plugin.define({
       }
     }
 
-    function remember(sessionID, ref, now) {
+    function remember(sessionID, ref, now, delay) {
       let state = sessions.get(sessionID)
       if (!state) {
         state = { failed: new Map() }
@@ -154,10 +169,10 @@ export default Plugin.define({
       }
       const { failed, route } = state
       if (route && (route.target !== modelKey(ref) || now - route.at >= COOLDOWN_MS)) state.route = undefined
-      for (const [key, at] of failed) {
-        if (now - at >= COOLDOWN_MS) failed.delete(key)
+      for (const [key, until] of failed) {
+        if (now >= until) failed.delete(key)
       }
-      failed.set(modelKey(ref), now)
+      failed.set(modelKey(ref), now + delay)
       return state
     }
 
@@ -174,6 +189,108 @@ export default Plugin.define({
   },
 })
 
+const MINUTE = 60_000
+const SUBSCRIPTIONS = new Map([["claude-agent", "claude"], ["openai", "codex"]])
+
+function familyOf(ref) {
+  return ref.providerID === "claude-agent"
+    ? /^(?:claude-)?(fable|opus|sonnet|haiku)(?:-|$)/.exec(ref.id)?.[1]
+    : undefined
+}
+
+// CodexBar keeps this snapshot across sessions and restarts. Only the two
+// shared windows and explicitly named Claude families affect chat routing.
+async function readUsage(now, log) {
+  const limits = new Map()
+  const file = join(homedir(), "Library", "Group Containers", "Y5PE65HELJ.com.steipete.codexbar", "widget-snapshot.json")
+  try {
+    const { entries } = JSON.parse(await readFile(file, "utf8"))
+    for (const [provider, source] of SUBSCRIPTIONS) {
+      const matches = entries.filter((entry) => entry?.provider === source)
+      if (matches.length !== 1) continue
+      const entry = matches[0]
+      const updated = Date.parse(entry.updatedAt)
+      function check(scope, window) {
+        if (!(window?.usedPercent >= 100)) return
+        const until = window.resetsAt ? Date.parse(window.resetsAt) : updated + 24 * 60 * MINUTE
+        if (until > now) limits.set(scope, Math.max(until, limits.get(scope) ?? 0))
+      }
+      check(provider, entry.primary)
+      check(provider, entry.secondary)
+      if (source !== "claude" || !Array.isArray(entry.usageRows)) continue
+      for (const row of entry.usageRows) {
+        const family = /(?:^|-)scoped-(fable|opus|sonnet|haiku)$/.exec(row?.id)?.[1]
+          ?? /^(fable|opus|sonnet|haiku) only$/i.exec(row?.title)?.[1]?.toLowerCase()
+        if (family) check(`${provider}/${family}`, row.window ?? entry[row.id])
+      }
+    }
+  } catch {
+    await log("usage snapshot unavailable; using provider errors and session cooldowns")
+  }
+  return limits
+}
+
+function quotaScope(ref) {
+  return `${ref.providerID}/${familyOf(ref) ?? ref.id}`
+}
+
+function resetTime(error) {
+  const value = error.resetsAt ?? error.resetAt
+  if (typeof value === "number") return value < 1e12 ? value * 1000 : value
+  // Claude Agent includes a second, absolute timestamp after the local date.
+  const stamp = /resets at (\d{1,2}\/\d{1,2}\/\d{4}, \d{1,2}:\d{2}:\d{2} [AP]M GMT[+-]\d{1,2}:\d{2})/i.exec(error.message)?.[1]
+  return Date.parse(value ?? stamp)
+}
+
+async function subscriptionLimits(ref, error, log) {
+  const now = Date.now()
+  const limits = await readUsage(now, log)
+  const data = process.env.XDG_DATA_HOME || join(homedir(), ".local", "share")
+  const file = join(data, "opencode", "model-fallback", "quota.json")
+  const saved = new Map()
+  try {
+    for (const [key, record] of JSON.parse(await readFile(file, "utf8"))) {
+      if (typeof key === "string" && Number.isFinite(record?.until) && record.until > now) saved.set(key, record)
+    }
+  } catch (err) {
+    if (err.code !== "ENOENT") await log("could not read saved quota deadlines")
+  }
+
+  // Save observed deadlines as well as denials so a temporarily missing
+  // snapshot doesn't erase a known multi-day limit.
+  const before = JSON.stringify([...saved])
+  for (const [key, until] of limits) saved.set(key, { until })
+  // A confirmed shared reset replaces a provisional 24-hour model hold.
+  for (const [key, record] of saved) {
+    if (record.estimated && limits.has(key.split("/")[0])) saved.delete(key)
+  }
+  const scope = quotaScope(ref)
+  if (SUBSCRIPTIONS.has(ref.providerID) && !limits.has(ref.providerID) && !limits.has(scope)
+      && /quota|usage.limit|weekly limit|hit your .+ limit/i.test(`${error.type} ${error.message}`)) {
+    const reset = resetTime(error)
+    if (reset > now) saved.set(scope, { until: reset })
+    else if (!saved.has(scope)) saved.set(scope, { until: now + 24 * 60 * MINUTE, estimated: true })
+  }
+  const after = JSON.stringify([...saved])
+  if (before !== after) {
+    try {
+      await mkdir(dirname(file), { recursive: true, mode: 0o700 })
+      const tmp = `${file}.${randomUUID()}`
+      await writeFile(tmp, after, { mode: 0o600 })
+      await rename(tmp, file)
+    } catch {
+      await log("could not save quota deadlines")
+    }
+  }
+  return saved
+}
+
+function failureDelay(error) {
+  if (error.status === 529 || /overload/i.test(error.message)) return 5 * MINUTE
+  if (error.status === 429 || /rate.limit/i.test(error.type)) return 15 * MINUTE
+  return COOLDOWN_MS
+}
+
 function shouldSwitch(error) {
   const status = typeof error?.status === "number" ? error.status : undefined
   const text = `${error?.type ?? ""} ${error?.message ?? ""}`
@@ -185,7 +302,7 @@ function shouldSwitch(error) {
 
 // Walks down from the session's place in the chain to the first entry that
 // resolves to a usable model other than the current one.
-function pickNext(chain, current, available, failed, continuing) {
+function pickNext(chain, current, available, failed, continuing, limits) {
   const start = continuing ? 0 : chain.findIndex((entry) => standsFor(entry, current)) + 1
   for (let i = start; i < chain.length; i++) {
     const entry = chain[i]
@@ -194,6 +311,7 @@ function pickNext(chain, current, available, failed, continuing) {
     if (!ref) continue
     if (modelKey(ref) === modelKey(current)) continue
     if (failed.has(modelKey(ref))) continue
+    if (limits.has(ref.providerID) || limits.has(quotaScope(ref))) continue
     // A later wildcard matching the failed model must not send us back to its provider.
     const remaining = chain.slice(i + 1).filter((item) => !standsFor(item, current))
     return { next: ref, remaining }

@@ -210,6 +210,62 @@ test("cross-provider retries keep the original order even with different model I
   }
 })
 
+test("subscription limits survive reload and respect family, account and reset boundaries", async (t) => {
+  const home = await mkdtemp(join(sandbox, "usage-"))
+  const old = { HOME: process.env.HOME, XDG_DATA_HOME: process.env.XDG_DATA_HOME }
+  t.after(() => {
+    for (const [key, value] of Object.entries(old)) {
+      if (value === undefined) delete process.env[key]
+      else process.env[key] = value
+    }
+  })
+  process.env.HOME = process.env.XDG_DATA_HOME = home
+  const folder = join(home, "Library", "Group Containers", "Y5PE65HELJ.com.steipete.codexbar")
+  await mkdir(folder, { recursive: true })
+  const now = Date.now()
+  t.mock.method(Date, "now", () => now)
+  const hour = 3600000
+  const window = (usedPercent, hours) => ({ usedPercent, resetsAt: new Date(now + hours * hour).toISOString() })
+  const entries = [
+    { provider: "claude", secondary: window(99, 72), usageRows: [
+      { id: "claude-weekly-scoped-fable", window: window(100, 72) },
+    ] },
+    { provider: "codex", secondary: window(8, 144) },
+  ]
+  const file = join(folder, "widget-snapshot.json")
+  const options = { ...quiet, codexBarUsage: true, chains: {
+    mock: ["claude-agent/fable", "claude-agent/opus", "openai/gpt-*", "opencode-go/deepseek-*-flash#max"],
+    openai: ["claude-agent/opus", "opencode-go/deepseek-*-flash#max"],
+    anthropic: ["anthropic/opus"],
+  } }
+  async function next(providerID = "mock", id = "down", error) {
+    const state = await load(options)
+    await fail(state, "s", { providerID, id }, error)
+    return state.switches[0]?.model.id
+  }
+  await writeFile(file, JSON.stringify({ entries }))
+  assert.equal(await next(), "opus")
+  entries[0].secondary = window(100, 72)
+  await writeFile(file, JSON.stringify({ entries }))
+  assert.equal(await next(), "gpt-6.2-sol")
+  assert.equal(await next("anthropic"), "claude-opus-5-5")
+  await next("openai", "gpt-6.2-sol", { type: "provider.quota" })
+  assert.equal(await next(), "deepseek-v4.1-flash")
+  entries[1].primary = window(100, 3)
+  await writeFile(file, JSON.stringify({ entries }))
+  assert.equal(await next(), "deepseek-v4.1-flash")
+  await writeFile(file, "unavailable")
+  Date.now.mock.mockImplementation(() => now + 2 * hour)
+  assert.equal(await next(), "deepseek-v4.1-flash")
+  Date.now.mock.mockImplementation(() => now + 4 * hour)
+  assert.equal(await next(), "gpt-6.2-sol")
+  await next("openai", "gpt-6.2-sol", { type: "provider.quota", resetsAt: now + 48 * hour })
+  Date.now.mock.mockImplementation(() => now + 36 * hour)
+  assert.equal(await next(), "deepseek-v4.1-flash")
+  Date.now.mock.mockImplementation(() => now + 73 * hour)
+  assert.equal(await next(), "fable")
+})
+
 test("two chains cannot bounce a session back and forth", async () => {
   const state = await load({ chains: { a: ["a/1", "b/1"], b: ["b/1", "a/1"] }, ...quiet })
   await fail(state, "s1", { providerID: "a", id: "1" })

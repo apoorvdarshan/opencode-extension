@@ -47,7 +47,7 @@ The key `claude-agent` tells the plugin **which provider this list applies to**.
 | A fallback is missing, disabled, or lacks the requested effort | Skips that entry. |
 | No usable fallback remains | Hands the error back to OpenCode. |
 
-The plugin skips a failed model for **10 minutes** in that session to prevent loops. The timer doesn’t switch you back.
+By default, the plugin skips a failed model for **10 minutes** in that session to prevent loops. On macOS, [optional CodexBar checks](docs/reference.md#subscription-usage-on-macos) skip exhausted Claude and Codex subscriptions until reset. The timer doesn’t switch you back.
 
 <details>
 <summary><strong>Why didn’t my session switch?</strong></summary>

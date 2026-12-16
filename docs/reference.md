@@ -42,6 +42,14 @@ Without `#effort`, an entry matches the current model at any effort. When select
 
 The plugin walks forward from the first matching entry. If the current model isn’t listed, it starts at the top. It skips unavailable entries and models that failed recently in the same session.
 
+## Subscription usage on macOS
+
+Set `"codexBarUsage": true` beside `chains` if CodexBar tracks the same Claude and Codex accounts as OpenCode. On a retry, the plugin reads CodexBar’s local widget snapshot. It makes no network calls. Usage can lag until CodexBar refreshes. This assumes one account per provider.
+
+A full session or weekly window skips that subscription until reset. A Fable-only limit skips just Fable. Claude maps to `claude-agent`, Codex to `openai`; Anthropic API billing is separate. Manual selections and initial requests are unaffected. The original retry order still applies for 10 minutes.
+
+The plugin shares scope names and deadlines across chats in `$XDG_DATA_HOME/opencode/model-fallback/quota.json` (default data directory: `~/.local/share`). If the snapshot is unavailable it uses saved deadlines and provider errors. A quota denial without a known reset blocks the failed model for 24 hours. Clear that file when switching accounts. Transient failures stay session-local: 5 minutes for overload, 15 for rate limits and 10 otherwise.
+
 ## Errors and logs
 
 HTTP 429, 402, and 5xx errors trigger fallback. The plugin also checks error types and messages for rate limits, quota or billing caps, overload, and unavailability. HTTP 401 never triggers a switch.
