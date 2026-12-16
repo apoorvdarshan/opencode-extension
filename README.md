@@ -1,6 +1,6 @@
 # OpenCode Fallback Chains
 
-This OpenCode V2 plugin lets you choose backup models for each provider. When your model hits a limit or goes offline, **OpenCode retries the same request on the next model you chose**. You stay in the same session, and you don’t have to paste your prompt again.
+When your model hits a limit or goes offline, **OpenCode retries the same request on the next model you chose**. You stay in the same session, and you don’t have to paste your prompt again.
 
 ![Example fallback chain: Fable hits a rate limit, Opus is overloaded, and DeepSeek Flash replies.](docs/chain.svg)
 
@@ -10,7 +10,7 @@ In this example, if Opus answers, the chain stops there. If Opus is overloaded t
 
 1. Run `opencode models` to see the model IDs available to you.
 2. Add the [npm plugin](https://www.npmjs.com/package/@apoorvdarshan/opencode-fallback-chains) to `~/.config/opencode/opencode.json`. If you already have a `plugins` list, append just the object inside it.
-3. Change `claude-agent` under `chains` to your starting provider’s ID. List your models in retry order using `provider/model` or `provider/model#effort`.
+3. Replace the example entries with models you use, in the order you want to try them.
 
 ```json
 {
@@ -32,13 +32,11 @@ In this example, if Opus answers, the chain stops there. If Opus is overloaded t
 }
 ```
 
-In the last entry, `*` selects the highest matching version of DeepSeek Flash. If that version doesn’t support `#max`, the plugin skips it.
+Save the file. OpenCode V2 loads the plugin automatically. Run `opencode plugin list` and look for `model-fallback`.
 
-The chain starts from your current model. In this example, a failure on `claude-agent/opus` goes straight to DeepSeek Flash. A failure on `claude-agent/sonnet` starts at Fable because Sonnet isn’t listed.
+The key `claude-agent` tells the plugin **which provider this list applies to**. If you’re already on Opus, the next stop is DeepSeek Flash. If you’re on Sonnet, which isn’t listed, the plugin starts at Fable.
 
 **Before crossing providers:** The next provider receives the retried request and its context. Its rates and data policies apply. Keep every entry on the same provider if you want to keep requests there.
-
-Save the file, then run `opencode plugin list` and look for `model-fallback`. Changes to the chain take effect on save without a restart.
 
 ## When does it switch?
 
@@ -62,7 +60,7 @@ To see what happened, run:
 tail -n 10 ~/.local/share/opencode/log/model-fallback.log
 ```
 
-`switch` shows the old and new models. `exhausted` means the chain ran out of usable entries. Review provider error messages for sensitive details before sharing logs. See [log settings](docs/reference.md#errors-and-logs) to change the path or disable file logging.
+`switch` shows the old and new models. `exhausted` means the chain ran out of usable entries.
 
 </details>
 
