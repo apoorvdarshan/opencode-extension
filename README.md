@@ -185,7 +185,7 @@ Image tools are **direct tools**, not Code Mode tools: call `generate_image` or 
 
 ### `list_image_models`
 
-Available on the GitHub branch after npm 0.1.0. To use these controls before the next npm release, select the GitHub package in the install instructions.
+Available in version 0.2.0 and later.
 
 Ask “List my xAI image models and their settings” in chat, then “Use the second model for this image.” The list tool takes a `connector` (`openai`, `xai` or `google`) and makes no generation request. Generation and editing use the session connector. Switch to that provider before choosing one of its models.
 
