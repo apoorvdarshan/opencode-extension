@@ -10,21 +10,14 @@ OpenCode has no built-in fallback yet ([#48991](https://github.com/anomalyco/ope
 
 Requires OpenCode V2. Tested with OpenCode 2.5.1.
 
-Clone the repository anywhere, for example next to your OpenCode config:
-
-```sh
-git clone https://github.com/apoorvdarshan/opencode-fallback-chains \
-  ~/.config/opencode/server-plugins/opencode-fallback-chains
-```
-
-Add it to `plugins` in `~/.config/opencode/opencode.json`. `package` is the folder's path, absolute or relative to the config file:
+Add the [npm package](https://www.npmjs.com/package/@apoorvdarshan/opencode-fallback-chains) to `plugins` in `~/.config/opencode/opencode.json`. OpenCode installs it automatically. For local development, use the path to a clone of this repository in `package` instead.
 
 ```jsonc
 {
   "$schema": "https://opencode.ai/config.json",
   "plugins": [
     {
-      "package": "./server-plugins/opencode-fallback-chains",
+      "package": "@apoorvdarshan/opencode-fallback-chains",
       "options": {
         "chains": {
           "claude-agent": ["claude-agent/fable", "claude-agent/opus", "opencode-go/deepseek-*-flash#max"],
