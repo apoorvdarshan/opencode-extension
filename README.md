@@ -23,16 +23,16 @@ entrypoint exports a plain plugin definition without importing SDK schemas or
 Effect, avoiding initialization failures when the host's Effect version differs
 from the development SDK (such as `Schema.isStartsWith is not a function`).
 
-## Install from GitHub
+## Install from npm
 
-Add the GitHub package to `plugins` in `~/.config/opencode/opencode.jsonc` or a project `opencode.jsonc`:
+Add the [npm package](https://www.npmjs.com/package/@apoorvdarshan/opencode-image-gen) to `plugins` in `~/.config/opencode/opencode.jsonc` or a project `opencode.jsonc`:
 
 ```jsonc
 {
   "$schema": "https://opencode.ai/config.json",
   "plugins": [
     {
-      "package": "github:apoorvdarshan/opencode-image-gen",
+      "package": "@apoorvdarshan/opencode-image-gen",
       "options": {
         "fallbackConnector": "openai",
       },
@@ -41,7 +41,7 @@ Add the GitHub package to `plugins` in `~/.config/opencode/opencode.jsonc` or a 
 }
 ```
 
-If you already use the upstream plugin, replace its entry; both plugins register the same tool names. This package is distributed through GitHub, not npm.
+If you already use the upstream plugin, replace its entry; both plugins register the same tool names. For the GitHub version, use `github:apoorvdarshan/opencode-image-gen` instead. Use only one installation. Set `experimental.image_generate` to `false` if the built-in tool is enabled.
 
 For local development, clone the repository and point OpenCode at its absolute directory:
 
@@ -77,7 +77,7 @@ Set `fallbackConnector` to use another configured connector when the current pro
 {
   "plugins": [
     {
-      "package": "github:apoorvdarshan/opencode-image-gen",
+      "package": "@apoorvdarshan/opencode-image-gen",
       "options": { "fallbackConnector": "openai" },
     },
   ],
@@ -108,7 +108,7 @@ Omit `openaiModel` for discovery. To switch models for both `generate_image` and
 {
   "plugins": [
     {
-      "package": "github:apoorvdarshan/opencode-image-gen",
+      "package": "@apoorvdarshan/opencode-image-gen",
       "options": {
         "fallbackConnector": "openai",
         "openaiModel": "gpt-image-2.6-flare"
@@ -164,7 +164,7 @@ The plugin reuses your active xAI connection, including SuperGrok subscription O
   "$schema": "https://opencode.ai/config.json",
   "plugins": [
     {
-      "package": "github:apoorvdarshan/opencode-image-gen",
+      "package": "@apoorvdarshan/opencode-image-gen",
       "options": { "fallbackConnector": "xai" },
     },
   ],

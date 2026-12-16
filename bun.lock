@@ -3,7 +3,7 @@
   "configVersion": 1,
   "workspaces": {
     "": {
-      "name": "opencode-image-gen",
+      "name": "@apoorvdarshan/opencode-image-gen",
       "dependencies": {
         "sharp": "^0.35.5",
       },

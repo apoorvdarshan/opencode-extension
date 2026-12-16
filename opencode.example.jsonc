@@ -2,7 +2,7 @@
   "$schema": "https://opencode.ai/config.json",
   "plugins": [
     {
-      "package": "/absolute/path/to/opencode-image-gen",
+      "package": "@apoorvdarshan/opencode-image-gen",
       "options": {
         // Use "xai" for Grok Imagine or "google" for Gemini (Nano Banana); connect them with /connect.
         // The current session's supported connector takes precedence over this fallback.
