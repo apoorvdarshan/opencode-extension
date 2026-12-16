@@ -101,7 +101,11 @@ test("rejects unsupported options before fetching, without falling back", async 
 test("returns the actual API error body without falling back", async () => {
   let calls = 0
   const body = JSON.stringify({ error: { code: "rate_limit_exceeded", message: "Upstream detail " + "x".repeat(600) } })
-  globalThis.fetch = (async () => { calls++; return new Response(body, { status: 429 }) }) as unknown as typeof fetch
+  globalThis.fetch = (async (url: string) => {
+    if (url.endsWith("/models")) return new Response("", { status: 403 })
+    calls++
+    return new Response(body, { status: 429 })
+  }) as unknown as typeof fetch
   const ctx = { integration: integration({ type: "key", key: "xai-test" }) } as Context
   await expect(generateWithConnector(ctx, { fallbackConnector: "openai" }, "xai", options, "generate", [], "id")).rejects.toThrow(`xAI image request failed (429): ${body}`)
   expect(calls).toBe(1)
@@ -115,6 +119,7 @@ test.each(["api", "subscription"] as const)("runs xAI generation and editing wit
   const requests: Array<{ url: string; body: Record<string, unknown> }> = []
   globalThis.fetch = (async (url, init) => {
     expect(new Headers(init?.headers).get("authorization")).toBe("Bearer xai-test")
+    if (String(url).endsWith("/models")) return Response.json({ data: [{ id: "grok-imagine-image-3.1" }] })
     requests.push({ url: String(url), body: JSON.parse(String(init?.body)) })
     return Response.json({ data: [{ b64_json: bytes.toString("base64"), mime_type: "image/jpeg" }] })
   }) as typeof fetch
@@ -133,11 +138,12 @@ test.each(["api", "subscription"] as const)("runs xAI generation and editing wit
       connector: "xai", prompt: "a lighthouse", directory: ".", file_name: "image.png",
       ...(action === "edit" ? { images: ["reference.jpg"] } : {}),
     })
-    expect(result.metadata).toMatchObject({ connector: "xai", billing, model: XAI_IMAGE_MODEL, action, versioned: action === "edit" })
+    expect(result.metadata).toMatchObject({ connector: "xai", billing, model: "grok-imagine-image-3.1", action, versioned: action === "edit" })
     const output = await readFile(String(result.metadata?.savedPath))
     expect(await sharp(output).metadata()).toMatchObject({ format: "png" })
     expect(result.content).toContainEqual(expect.objectContaining({ type: "file", mime: "image/png", uri: `data:image/png;base64,${output.toString("base64")}` }))
   }
+  expect(requests.map(r => r.body.model)).toEqual(["grok-imagine-image-3.1", "grok-imagine-image-3.1"])
   expect(requests[0]?.url).toEndWith("/generations")
   expect(requests[1]?.url).toEndWith("/edits")
   expect(requests[1]?.body.image).toEqual({ url: `data:image/jpeg;base64,${bytes.toString("base64")}` })

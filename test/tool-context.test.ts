@@ -93,6 +93,7 @@ test("Grok OAuth stays on xAI with OpenAI fallback and resolves a fresh token at
   values.xai = { type: "oauth", access: "refreshed-token" }
   let requests = 0
   globalThis.fetch = (async (url, init) => {
+    if (String(url) === "https://api.x.ai/v1/models") return Response.json({ data: [] })
     requests++
     expect(String(url)).toBe("https://api.x.ai/v1/images/generations")
     expect(new Headers(init?.headers).get("authorization")).toBe("Bearer refreshed-token")

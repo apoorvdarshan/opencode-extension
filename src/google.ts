@@ -45,8 +45,8 @@ export const buildGoogleRequest = (
     throw new Error("Google image generation does not accept reference images.")
   }
   // Older (2.5) image models do not accept a resolution tier.
-  if (options.resolution !== undefined && options.resolution !== "1k" && !/^gemini-3/.test(model)) {
-    throw new Error(`${model} does not support 2k or 4k resolution. Use a Gemini 3 image model.`)
+  if (options.resolution !== undefined && options.resolution !== "1k" && /^gemini-[12](?:[.-]|$)/.test(model)) {
+    throw new Error(`${model} does not support 2k or 4k resolution. Use a Gemini 3 or newer image model.`)
   }
 
   const parts: GooglePart[] = [{

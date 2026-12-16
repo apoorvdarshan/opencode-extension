@@ -1,3 +1,4 @@
+import { imageCatalog, rankImages } from "./discovery.ts"
 import type { Context } from "@opencode-ai/plugin/promise/plugin"
 import { resolveGoogleAuth, resolveOpenAIAuth, resolveXaiAuth } from "./auth.ts"
 import { buildOpenAIApiRequest, generateWithOpenAIApi } from "./openai-api.ts"
@@ -29,15 +30,6 @@ interface ConnectorResult {
   billing: "subscription" | "api"
 }
 
-interface ImageConnector {
-  id: ConnectorId
-  model: string
-  resolve(integration: Context["integration"]): Promise<{
-    billing: "subscription" | "api"
-    generate(input: ConnectorInput): Promise<GeneratedImage>
-  }>
-}
-
 // One selector per pinned setting, so discovery results are reused across calls.
 const selectors = new Map<string, DispatcherSelector>()
 const selectorFor = (pinned: string | undefined): DispatcherSelector => {
@@ -50,76 +42,67 @@ const selectorFor = (pinned: string | undefined): DispatcherSelector => {
   return selector
 }
 
-const openai = (model: string, dispatcher?: string): ImageConnector => ({
-  id: "openai",
-  model,
-  async resolve(integration) {
-    const resolved = await resolveOpenAIAuth(integration)
-    if (resolved.type === "key") {
-      return {
-        billing: "api",
-        generate: async ({ options, action, imageDataUrls, requestId }) => {
-          if (options.aspectRatio !== undefined || options.resolution !== undefined) {
-            throw new Error("aspect_ratio and resolution are not supported by the OpenAI image connector.")
-          }
-          return generateWithOpenAIApi(resolved.key, buildOpenAIApiRequest(options, action, imageDataUrls, model), requestId)
-        },
+const openai = async (integration: Context["integration"], config: PluginConfig) => {
+  const resolved = await resolveOpenAIAuth(integration)
+  const selector = selectorFor(config.openaiDispatcherModel)
+  return {
+    model: config.openaiModel ?? `auto (fallback: ${DEFAULT_OPENAI_MODEL})`,
+    async generate({ options, action, imageDataUrls, requestId }: ConnectorInput): Promise<ConnectorResult> {
+      if (options.aspectRatio !== undefined || options.resolution !== undefined) {
+        throw new Error("aspect_ratio and resolution are not supported by the OpenAI image connector.")
       }
-    }
-    const auth = resolved.auth
-    return {
-      billing: "subscription",
-      generate: async ({ options, action, imageDataUrls, requestId }) => {
-        if (options.aspectRatio !== undefined || options.resolution !== undefined) {
-          throw new Error("aspect_ratio and resolution are not supported by the OpenAI image connector.")
-        }
-        const { dispatcherModel: _, ...image } = await generateWithDispatcher(
-          auth,
-          selectorFor(dispatcher),
-          (dispatcherModel) => buildCodexRequest(options, action, imageDataUrls, requestId, model, dispatcherModel),
-          requestId,
-        )
-        return image
-      },
-    }
-  },
-})
-
-const xai: ImageConnector = {
-  id: "xai",
-  model: XAI_IMAGE_MODEL,
-  async resolve(integration) {
-    const auth = await resolveXaiAuth(integration)
-    return {
-      billing: auth.billing,
-      generate: async ({ options, action, imageDataUrls, requestId }) => {
-        const request = buildXaiRequest(options, action, imageDataUrls)
-        return generateWithXai(auth.bearer, request, action, options.outputFormat, requestId)
-      },
-    }
-  },
+      const model = config.openaiModel ?? rankImages("openai", resolved.type === "key"
+        ? await imageCatalog("openai", resolved.key)
+        : await selector.catalog(resolved.auth), DEFAULT_OPENAI_MODEL)[0] ?? DEFAULT_OPENAI_MODEL
+      if (resolved.type === "key") {
+        const request = buildOpenAIApiRequest(options, action, imageDataUrls, model)
+        const image = await generateWithOpenAIApi(resolved.key, request, requestId)
+        return { image, connector: "openai", model, billing: "api" }
+      }
+      const { dispatcherModel: _, ...image } = await generateWithDispatcher(
+        resolved.auth,
+        selector,
+        dispatcher => buildCodexRequest(options, action, imageDataUrls, requestId, model, dispatcher),
+        requestId,
+      )
+      return { image, connector: "openai", model, billing: "subscription" }
+    },
+  }
 }
 
-const google = (pinned?: string): ImageConnector => ({
-  id: "google",
-  model: pinned ?? DEFAULT_GOOGLE_MODEL,
-  async resolve(integration) {
-    const auth = await resolveGoogleAuth(integration)
-    return {
-      billing: auth.billing,
-      generate: async ({ options, action, imageDataUrls, requestId }) => {
-        const { model: _, ...image } = await generateWithGoogle(
-          auth.key,
-          googleModelCandidates(pinned),
-          (model) => buildGoogleRequest(options, action, imageDataUrls, model),
-          options.outputFormat,
-          requestId,
-        )
-        return image
-      },
-    }
-  },
-})
+const xai = async (integration: Context["integration"], config: PluginConfig) => {
+  const auth = await resolveXaiAuth(integration)
+  return {
+    model: config.xaiModel ?? `auto (fallback: ${XAI_IMAGE_MODEL})`,
+    async generate({ options, action, imageDataUrls, requestId }: ConnectorInput): Promise<ConnectorResult> {
+      const request = buildXaiRequest(options, action, imageDataUrls)
+      const model = config.xaiModel ??
+        rankImages("xai", await imageCatalog("xai", auth.bearer), XAI_IMAGE_MODEL)[0] ?? XAI_IMAGE_MODEL
+      request.model = model
+      const image = await generateWithXai(auth.bearer, request, action, options.outputFormat, requestId)
+      return { image, connector: "xai", model, billing: auth.billing }
+    },
+  }
+}
+
+const google = async (integration: Context["integration"], config: PluginConfig) => {
+  const auth = await resolveGoogleAuth(integration)
+  return {
+    model: config.googleModel ?? `auto (fallback: ${DEFAULT_GOOGLE_MODEL})`,
+    async generate({ options, action, imageDataUrls, requestId }: ConnectorInput): Promise<ConnectorResult> {
+      const discovered = config.googleModel ? [] : rankImages("google", await imageCatalog("google", auth.key), DEFAULT_GOOGLE_MODEL)
+      const models = [...new Set([...discovered, ...googleModelCandidates(config.googleModel)])]
+      const { model, ...image } = await generateWithGoogle(
+        auth.key,
+        models,
+        id => buildGoogleRequest(options, action, imageDataUrls, id),
+        options.outputFormat,
+        requestId,
+      )
+      return { image, connector: "google", model, billing: auth.billing }
+    },
+  }
+}
 
 const unavailableMessage = (provider: string | undefined): string => {
   const current = provider ? `"${provider}"` : "the current session"
@@ -134,18 +117,8 @@ export const resolveConnector = async (
   id: ConnectorId,
   config: PluginConfig = {},
 ) => {
-  const connector = id === "openai"
-    ? openai(config.openaiModel ?? DEFAULT_OPENAI_MODEL, config.openaiDispatcherModel)
-    : id === "google" ? google(config.googleModel) : xai
-  const resolved = await connector.resolve(integration)
-  return {
-    id,
-    model: connector.model,
-    async generate(input: ConnectorInput): Promise<ConnectorResult> {
-      const image = await resolved.generate(input)
-      return { image, connector: id, model: connector.model, billing: resolved.billing }
-    },
-  }
+  const resolve = { openai, xai, google }[id]
+  return { id, ...await resolve(integration, config) }
 }
 
 export const resolveImageConnector = async (

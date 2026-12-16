@@ -70,7 +70,7 @@ export class DispatcherSelector {
   async candidates(auth: CodexAuth): Promise<string[]> {
     if (this.pinned) return [this.pinned]
     const rejected = this.rejected.get(auth.accountId) ?? new Set<string>()
-    const discovered = await this.discover(auth)
+    const discovered = (await this.catalog(auth)).filter(id => !id.startsWith("gpt-image-"))
     const ordered = [...discovered, ...(discovered.length ? [] : [DEFAULT_DISPATCHER_MODEL])]
     return ordered.filter((model) => !rejected.has(model))
   }
@@ -83,13 +83,15 @@ export class DispatcherSelector {
     this.rejected.set(auth.accountId, set)
   }
 
-  private async discover(auth: CodexAuth): Promise<string[]> {
+  async catalog(auth: CodexAuth): Promise<string[]> {
     const cached = this.cache.get(auth.accountId)
     if (cached && cached.expires > this.now()) return cached.models
     let models: string[] = []
     try {
       const url = `${CODEX_MODELS_URL}?client_version=${encodeURIComponent(CODEX_CLIENT_VERSION)}`
       const response = await this.fetcher(url, {
+        signal: AbortSignal.timeout(4000),
+        redirect: "error",
         headers: {
           authorization: `Bearer ${auth.access}`,
           "chatgpt-account-id": auth.accountId,
@@ -100,8 +102,9 @@ export class DispatcherSelector {
     } catch {
       // Discovery is best effort; fall back to the default dispatcher.
     }
-    // Only cache successful discovery, so a transient failure is retried.
-    if (models.length) this.cache.set(auth.accountId, { models, expires: this.now() + CACHE_MS })
+    // Both image and dispatcher selection read this catalog during a single request.
+    // Briefly reuse an empty result to avoid a second timeout on the same call.
+    this.cache.set(auth.accountId, { models, expires: this.now() + (models.length ? CACHE_MS : 5000) })
     return models
   }
 }

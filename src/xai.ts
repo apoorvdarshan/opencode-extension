@@ -6,7 +6,7 @@ export const XAI_IMAGE_MODEL = "grok-imagine-image-2.0"
 export const XAI_IMAGES_URL = "https://api.x.ai/v1/images"
 
 export interface XaiRequest {
-  model: typeof XAI_IMAGE_MODEL
+  model: string
   prompt: string
   n: 1
   response_format: "b64_json"

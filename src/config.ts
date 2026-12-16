@@ -7,6 +7,7 @@ export interface PluginConfig {
   fallbackConnector?: ConnectorId
   openaiModel?: string
   openaiDispatcherModel?: string
+  xaiModel?: string
   googleModel?: string
 }
 
@@ -29,6 +30,13 @@ export const parsePluginConfig = (options: Readonly<Record<string, unknown>>): P
       throw new Error("openaiDispatcherModel must be a Codex chat model ID, such as gpt-6.1-sol.")
     }
     config.openaiDispatcherModel = model
+  }
+  if (options.xaiModel !== undefined) {
+    const model = options.xaiModel
+    if (typeof model !== "string" || !/^grok-[a-z0-9]+(?:[.-][a-z0-9]+)*$/.test(model)) {
+      throw new Error("xaiModel must be a Grok image model ID.")
+    }
+    config.xaiModel = model
   }
   if (options.googleModel !== undefined) {
     const model = options.googleModel
