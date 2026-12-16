@@ -1,0 +1,52 @@
+<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" viewBox="0 0 960 260" width="960" height="260" role="img" aria-labelledby="title">
+  <title id="title">A pixel lighthouse at sunset, then the same lighthouse shining across a moonlit sea</title>
+  <defs>
+    <linearGradient id="dusk" x2="0" y2="1">
+      <stop stop-color="#fc7774"/><stop offset="1" stop-color="#ffdc90"/>
+    </linearGradient>
+    <linearGradient id="night" x2="0" y2="1">
+      <stop stop-color="#151940"/><stop offset="1" stop-color="#576cca"/>
+    </linearGradient>
+    <linearGradient id="beam">
+      <stop stop-color="#fff7b3" stop-opacity=".85"/><stop offset="1" stop-color="#fff7b3" stop-opacity=".04"/>
+    </linearGradient>
+    <g id="coast" shape-rendering="crispEdges">
+      <path fill="#121c36" d="M0 42h10v-3h14v-4h20v3h6v4h6v4h9v4h13v4H0z"/>
+      <path fill="#354265" d="M0 43h11v-3h14v-3h12v2H26v3H13v3H0zm43-4h6v4h6v4h-4v-3h-5v-3h-3z"/>
+      <path fill="#131d37" d="M26 36v-6h1v-8h1v-5h-2v-2h2v-5h-1V9h2V8h2V7h1V4h1v3h1v1h2v1h2v1h-1v5h2v2h-2v5h1v8h1v6z"/>
+      <path fill="#fff3d8" d="M27 35v-5h1v-8h1v-4h7v4h1v8h1v5z"/>
+      <path fill="#b1afbd" d="M34 18h2v4h1v8h1v5h-3v-7h-1z"/>
+      <path fill="#fa5346" d="M28 23h9v5h-9z"/>
+      <path fill="#af3246" d="M35 23h2v5h-2z"/>
+      <path fill="#141b38" d="M31 35v-4h2v4zm0-16h1v2h-1z"/>
+      <path fill="#ffda74" d="M29 11h7v4h-7z"/>
+      <path fill="#fffce5" d="M31 11h3v4h-3z"/>
+    </g>
+    <path id="surf" fill="none" stroke-width="1" d="M57 43h9m5 2h5m4-3h10m7 2h13m-43 5h18m7-1h6m-15 4h10m14-2h9M5 48h8m7 3h5"/>
+    <path id="star" fill="#fffbd2" d="M0-2h1v2h2v1H1v2H0V1h-2V0h2z"/>
+  </defs>
+  <g transform="scale(4)">
+    <path fill="url(#dusk)" d="M0 0h119v41H0z"/>
+    <circle fill="#fff1ac" cx="82" cy="31" r="11"/>
+    <path fill="#ffbaa0" d="M0 15h6v-2h13v2h3v2H0zm52 9h8v-2h8v2h8v1H52zm39-8h10v-2h18v4H91z"/>
+    <path fill="#773957" d="M50 14h2v1h2v-1h2v1h-2v1h-2v-1h-2zm9-4h2v1h2v-1h2v1h-2v1h-2v-1h-2z"/>
+    <path fill="#cc5461" d="M0 41h119v13H0z"/>
+    <use xlink:href="#surf" stroke="#ffb080"/>
+    <use xlink:href="#coast"/>
+  </g>
+  <g transform="translate(484 0) scale(4)">
+    <path fill="url(#night)" d="M0 0h119v41H0z"/>
+    <path fill="#fffbd2" d="M89 6a8 8 0 1 0 10 10A9 9 0 0 1 89 6"/>
+    <use xlink:href="#star" x="11" y="13"/><use xlink:href="#star" x="63" y="7"/><use xlink:href="#star" x="76" y="29"/>
+    <path fill="#e4e2ff" d="M22 5h1v1h-1zm26 3h1v1h-1zm25-5h1v1h-1zm35 8h1v1h-1zM8 28h1v1H8zm43-5h1v1h-1zm13 10h1v1h-1zm40-4h1v1h-1z"/>
+    <path fill="url(#beam)" d="M34 12L83 2v22L34 14z"/>
+    <path fill="#23396c" d="M0 41h119v13H0z"/>
+    <use xlink:href="#surf" stroke="#83bfe7"/>
+    <use xlink:href="#coast"/>
+  </g>
+  <path fill="#121c36" d="M0 216h476v44H0zm484 0h476v44H484z"/>
+  <g fill="#fff" font-family="monospace" font-size="21" text-anchor="middle">
+    <text x="238" y="244">sunset.png</text>
+    <text x="722" y="244">night.png</text>
+  </g>
+</svg>
