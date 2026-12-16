@@ -88,12 +88,15 @@ test("rejects malformed, missing, and filtered image responses", async () => {
   await expect(parseXaiImageResponse({ data: [{ b64_json: Buffer.from("not an image").toString("base64") }] }, "png", "id")).rejects.toThrow("not a PNG")
 })
 
-test("rejects unsupported options before fetching, without falling back", async () => {
+test("rejects unsupported options before uploading, without falling back", async () => {
   let calls = 0
-  globalThis.fetch = (async () => { calls++; throw new Error("unexpected fetch") }) as unknown as typeof fetch
-  const ctx = { integration: integration({ type: "key", key: "xai-test" }) } as Context
+  globalThis.fetch = (async (url: string) => {
+    if (url.endsWith("/models")) return Response.json({ data: [] })
+    calls++; throw new Error("unexpected fetch")
+  }) as unknown as typeof fetch
+  const ctx = { integration: integration({ type: "key", key: "xai-validation" }) } as Context
   for (const invalid of [{ quality: "high" }, { background: "transparent" }, { background: "opaque" }] as const) {
-    await expect(generateWithConnector(ctx, { fallbackConnector: "openai" }, "xai", { ...options, ...invalid }, "generate", [], "id")).rejects.toThrow("xAI supports")
+    await expect(generateWithConnector(ctx, { fallbackConnector: "openai" }, "xai", { ...options, ...invalid }, "generate", [], "id")).rejects.toThrow(/xAI supports|does not support quality/)
   }
   expect(calls).toBe(0)
 })

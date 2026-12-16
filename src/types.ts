@@ -17,15 +17,15 @@ export type ImageAction = "generate" | "edit"
 
 export interface ImageOptions {
   prompt: string
-  size: ImageSize
-  quality: ImageQuality
+  size: string
+  quality: string
   background: ImageBackground
   outputFormat: ImageFormat
   directory: string
   fileName: string
   images: string[]
-  aspectRatio?: (typeof IMAGE_ASPECT_RATIOS)[number]
-  resolution?: (typeof IMAGE_RESOLUTIONS)[number]
+  aspectRatio?: string
+  resolution?: string
 }
 
 export interface CodexAuth {

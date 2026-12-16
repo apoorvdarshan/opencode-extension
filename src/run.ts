@@ -20,7 +20,7 @@ export const runImageTool = async (
   input: unknown,
   config: PluginConfig = {},
 ): Promise<Result> => {
-  const { connector: selected, options } = parseImageToolInput(input, action)
+  const { connector: selected, options, model } = parseImageToolInput(input, action, true)
   const session = await ctx.session.get({ sessionID: tool.sessionID })
   const root = session.location.directory
   // Validate the destination before making a billable generation request.
@@ -36,13 +36,14 @@ export const runImageTool = async (
     status: action === "edit" ? "editing" : "generating",
     message:
       action === "edit"
-        ? `Editing image with ${connector.id} (${connector.model})`
-        : `Generating image with ${connector.id} (${connector.model})`,
+        ? `Editing image with ${connector.id} (${model ?? connector.model})`
+        : `Generating image with ${connector.id} (${model ?? connector.model})`,
   })
 
   const references = await Promise.all(options.images.map((image) => readReferenceImage(root, image)))
   const requestId = crypto.randomUUID()
   const generated = await connector.generate({
+    model,
     options,
     action,
     imageDataUrls: references,

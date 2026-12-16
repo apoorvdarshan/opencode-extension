@@ -42,7 +42,7 @@ const sizeProperty = {
 const qualityProperty = {
   type: "string",
   enum: [...IMAGE_QUALITIES],
-  description: "Generation quality. Defaults to auto. xAI supports auto, low, and medium only; Google supports auto only.",
+  description: "Generation quality. Defaults to auto. See list_image_models for supported values.",
 } as const
 
 const backgroundProperty = {
@@ -72,7 +72,7 @@ const aspectRatioProperty = {
 const resolutionProperty = {
   type: "string",
   enum: [...IMAGE_RESOLUTIONS],
-  description: "xAI (1k, 2k) and Google (1k, 2k, 4k; Gemini 3 models only above 1k): resolution tier. Defaults to the service default (1k).",
+  description: "Resolution tier. See list_image_models for supported values.",
 } as const
 
 const fileNameProperty = {
@@ -87,6 +87,7 @@ export const generateImageInput = {
   required: ["connector", "prompt", "directory", "file_name"],
   properties: {
     connector: connectorProperty,
+    model: { type: "string", description: "Optional exact image model ID from list_image_models. Omit for automatic selection or the configured pin." },
     prompt: generatePromptProperty,
     size: sizeProperty,
     aspect_ratio: aspectRatioProperty,
@@ -105,6 +106,7 @@ export const editImageInput = {
   required: ["connector", "prompt", "images", "directory", "file_name"],
   properties: {
     connector: connectorProperty,
+    model: { type: "string", description: "Optional exact image model ID from list_image_models. Omit for automatic selection or the configured pin." },
     prompt: editPromptProperty,
     images: {
       type: "array",
@@ -112,7 +114,7 @@ export const editImageInput = {
       maxItems: 5,
       items: { type: "string" },
       description:
-        "One to five local image paths to upload to the AI connector as generative references. The originals are read but never modified. Paths are relative to the session working directory unless absolute and must stay inside it.",
+        "Local image paths to upload to the AI connector as generative references. The originals are read but never modified. Paths are relative to the session working directory unless absolute and must stay inside it.",
     },
     size: sizeProperty,
     aspect_ratio: aspectRatioProperty,
@@ -169,16 +171,14 @@ export const imageInputForConnector = (action: ImageAction, connector: Connector
           resolution: {
             ...resolution,
             enum: [...resolutionsFor(connector)],
-            description: connector === "google"
-              ? "Resolution tier: 1k, 2k, or 4k (2k and 4k need a Gemini 3 image model). Defaults to 1k."
-              : "Resolution tier, 1k or 2k. Defaults to the service default (1k).",
+            description: "Resolution tier. See list_image_models for supported values.",
           },
         }),
     },
   })
 }
 
-export const parseImageToolInput = (input: unknown, action: ImageAction) => {
+export const parseImageToolInput = (input: unknown, action: ImageAction, dynamic = false) => {
   const record = asRecord(input)
   if (!inSet(record.connector, CONNECTOR_IDS)) {
     throw new Error("connector is required. Retry using the connector fixed by the current tool schema.")
@@ -190,7 +190,10 @@ export const parseImageToolInput = (input: unknown, action: ImageAction) => {
       throw new Error(`${field} is not supported by ${connector} ${action}_image. Use only arguments in the current tool schema.`)
     }
   }
-  const options = parseImageOptions(input, action)
+  const model = readString(record.model, "model")
+  if (model && !/^[a-z0-9][a-z0-9.-]{0,127}$/.test(model)) throw new Error("Invalid image model ID")
+  const options = parseImageOptions(input, action, dynamic)
+  if (dynamic) return { connector, options, model }
   if (!qualitiesFor(connector).includes(options.quality)) {
     throw new Error(`${connector} supports quality ${qualitiesFor(connector).join(", ")}, not ${options.quality}.`)
   }
@@ -200,7 +203,7 @@ export const parseImageToolInput = (input: unknown, action: ImageAction) => {
   if (options.resolution !== undefined && !resolutionsFor(connector).includes(options.resolution)) {
     throw new Error(`${connector} supports resolutions: ${resolutionsFor(connector).join(", ")}.`)
   }
-  return { connector, options }
+  return { connector, options, model }
 }
 
 const inSet = <T extends string>(value: unknown, allowed: readonly T[]): value is T =>
@@ -234,7 +237,7 @@ const readEnum = <T extends string>(
   return value
 }
 
-const readImages = (value: unknown, action: ImageAction): string[] => {
+const readImages = (value: unknown, action: ImageAction, max: number): string[] => {
   if (action === "generate") {
     if (value !== undefined) {
       throw new Error("generate_image does not accept images. Use edit_image to change an existing image.")
@@ -242,10 +245,10 @@ const readImages = (value: unknown, action: ImageAction): string[] => {
     return []
   }
   if (!Array.isArray(value) || value.length === 0) {
-    throw new Error("edit_image requires images: an array of one to five local image paths.")
+    throw new Error("edit_image requires images: an array of local image paths.")
   }
-  if (value.length > 5) {
-    throw new Error("edit_image accepts at most five input images.")
+  if (value.length > max) {
+    throw new Error(`edit_image accepts at most ${max} input images.`)
   }
   return value.map((item, index) => {
     if (typeof item !== "string" || item.trim() === "") {
@@ -255,7 +258,7 @@ const readImages = (value: unknown, action: ImageAction): string[] => {
   })
 }
 
-export const parseImageOptions = (input: unknown, action: ImageAction): ImageOptions => {
+export const parseImageOptions = (input: unknown, action: ImageAction, dynamic = false): ImageOptions => {
   const record = asRecord(input)
   const prompt = readString(record.prompt, "prompt")
   if (!prompt) throw new Error("prompt is required.")
@@ -267,20 +270,22 @@ export const parseImageOptions = (input: unknown, action: ImageAction): ImageOpt
     throw new Error("aspect_ratio cannot be combined with an explicit size.")
   }
 
+  const option = <T extends string>(key: string, values: readonly T[], fallback: T): string =>
+    dynamic ? readString(record[key], key) ?? fallback : readEnum(record[key], key, values, fallback)
   return {
     prompt,
-    size: readEnum(record.size, "size", IMAGE_SIZES, "auto"),
-    quality: readEnum(record.quality, "quality", IMAGE_QUALITIES, "auto"),
+    size: option("size", IMAGE_SIZES, "auto"),
+    quality: option("quality", IMAGE_QUALITIES, "auto"),
     background: readEnum(record.background, "background", IMAGE_BACKGROUNDS, "auto"),
     outputFormat: readEnum(record.output_format, "output_format", IMAGE_FORMATS, "png"),
     directory,
     fileName,
-    images: readImages(record.images, action),
+    images: readImages(record.images, action, dynamic ? 16 : 5),
     ...(record.aspect_ratio === undefined ? {} : {
-      aspectRatio: readEnum(record.aspect_ratio, "aspect_ratio", IMAGE_ASPECT_RATIOS, "auto"),
+      aspectRatio: option("aspect_ratio", IMAGE_ASPECT_RATIOS, "auto"),
     }),
     ...(record.resolution === undefined ? {} : {
-      resolution: readEnum(record.resolution, "resolution", IMAGE_RESOLUTIONS, "1k"),
+      resolution: option("resolution", IMAGE_RESOLUTIONS, "1k"),
     }),
   }
 }
@@ -297,3 +302,15 @@ export const extensionFor = (format: ImageFormat): string => {
 }
 
 export type { ImageSize, ImageQuality, ImageBackground, ImageFormat }
+
+// The host validates the registered schema before execution. Narrow it for the
+// session in the context hook, then check exact model limits before upload.
+export function flexibleInput<T extends { properties: object }>(schema: T): T {
+  const copy = structuredClone(schema)
+  const props = copy.properties as Record<string, { enum?: string[]; maxItems?: number }>
+  for (const key of ["resolution", "quality", "size", "aspect_ratio"]) {
+    if (props[key]) delete props[key].enum
+  }
+  if (props.images) props.images.maxItems = 16
+  return copy
+}

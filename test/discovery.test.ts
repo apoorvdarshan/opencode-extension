@@ -62,7 +62,7 @@ test.each(["key", "oauth"])("OpenAI %s selects images separately from chat and s
   expect(seen[0]).toContain(type === "key" ? "api.openai.com/v1/models" : "chatgpt.com/backend-api/codex/models")
 })
 
-test("xAI pin skips discovery; concurrent catalog reads share a request per credential", async () => {
+test("xAI pin overrides discovery; concurrent catalog reads share a request per credential", async () => {
   const config = parsePluginConfig({ xaiModel: "grok-imagine-image-7" })
   const connector = await resolveConnector(integration({ type: "key", key: "pin" }), "xai", config)
   let reads = 0
@@ -75,7 +75,7 @@ test("xAI pin skips discovery; concurrent catalog reads share a request per cred
     return new Response("test stop", { status: 429 })
   }) as typeof fetch
   await expect(connector.generate(input)).rejects.toThrow("429")
-  expect(reads).toBe(0)
+  expect(reads).toBe(1)
   await Promise.all(["one", "two", "one"].map(key => imageCatalog("xai", key)))
-  expect(reads).toBe(2)
+  expect(reads).toBe(3)
 })

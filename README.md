@@ -98,7 +98,7 @@ On an image request the plugin reads the active provider's catalog and prefers t
 
 - OpenAI keys and xAI keys or SuperGrok OAuth use their respective `/v1/models` endpoints. ChatGPT OAuth uses only the Codex catalog. It may list only chat models, in which case the plugin uses the GPT Image fallback above.
 - Google uses Gemini ListModels with an API key only. Only image models supporting `generateContent` are considered.
-- To skip image discovery for a provider, set `openaiModel`, `xaiModel` or `googleModel` to an exact ID in plugin options. For example: `"xaiModel": "grok-imagine-image-2.0"`. Pins apply to both tools. Discovery failure uses the table defaults; a listing does not guarantee generation or editing access. Result metadata reports the model actually used.
+- To pin the default image model for a provider, set `openaiModel`, `xaiModel` or `googleModel` to an exact ID in plugin options. For example: `"xaiModel": "grok-imagine-image-2.0"`. Pins apply to both tools. Catalog checks still run for limits and deprecations. Discovery failure uses the table defaults; a listing does not guarantee generation or editing access. Result metadata reports the model actually used.
 
 ### Choose a GPT Image model
 
@@ -153,7 +153,7 @@ Google option support:
 - `aspect_ratio`: `auto`, `1:1`, `2:3`, `3:2`, `3:4`, `4:3`, `4:5`, `5:4`, `9:16`, `16:9`, `21:9`. `size` selects shape only, as with xAI.
 - `resolution`: `1k`, `2k`, `4k`; above `1k` needs Gemini 3 or newer.
 - `quality` and `background` are not in the Google schema.
-- `edit_image` sends one to five PNG, JPEG, or WebP references inline. Output is converted locally with Sharp to match `output_format`.
+- `edit_image` sends, by default, one to five PNG, JPEG, or WebP references inline. Output is converted locally with Sharp to match `output_format`.
 
 ### Using Grok Imagine
 
@@ -183,6 +183,16 @@ Ask any agent in natural language. It will pick the matching tool.
 
 Image tools are **direct tools**, not Code Mode tools: call `generate_image` or `edit_image` directly, rather than `tools.generate_image()` inside `execute`. OpenCode builds the Code Mode catalog before per-request context hooks, so direct registration is needed for connector-specific schemas. Schemas are request-local, including when multiple sessions use different connectors concurrently.
 
+### `list_image_models`
+
+Available on the GitHub branch after npm 0.1.0. To use these controls before the next npm release, select the GitHub package in the install instructions.
+
+Ask “List my xAI image models and their settings” in chat, then “Use the second model for this image.” The list tool takes a `connector` (`openai`, `xai` or `google`) and makes no generation request. Generation and editing use the session connector. Switch to that provider before choosing one of its models.
+
+The list shows compatible stable models, the default, and the source of each entry (catalog, configured pin or bundled fallback). Explicitly deprecated, retired or hidden entries are excluded when reported by the provider. A per-call `model` overrides the configured default for that request only. Automatic mode prefers the highest compatible version; editing skips models that report zero reference inputs.
+
+The `reported` keys identify provider-supplied settings. Catalogs often expose only IDs. Other settings use plugin defaults and may differ from your plan. The next chat turn exposes cached model IDs and setting choices; the selected model is checked before upload. Supported metadata covers resolutions, ratios, quality, sizes, backgrounds, formats and reference limits, with a local ceiling of 16 references. New request fields and model families still need connector support.
+
 ### `generate_image`
 
 Generates a brand-new image from text through the configured AI image-generation connector. It does not accept source images and does not perform local image processing.
@@ -190,6 +200,7 @@ Generates a brand-new image from text through the configured AI image-generation
 | Argument | Values | Default |
 | --- | --- | --- |
 | `connector` | Single value fixed by the current tool schema: `openai`, `xai`, or `google` | required; selected automatically |
+| `model` | An ID from `list_image_models` | configured pin or automatic |
 | `prompt` | Image description | required |
 | `size` | `auto`, `1024x1024`, `1536x1024`, `1024x1536` | `auto` |
 | `aspect_ratio` | xAI: `auto`, `1:1`, `3:4`, `4:3`, `9:16`, `16:9`, `2:3`, `3:2`, `9:19.5`, `19.5:9`, `9:20`, `20:9`, `1:2`, `2:1`, `21:9`, `5:2`. Google: see above | service default |
@@ -208,7 +219,7 @@ It accepts the same fields as `generate_image`, plus:
 
 | Argument | Values | Default |
 | --- | --- | --- |
-| `images` | One to five project-local image paths | required |
+| `images` | Project-local paths up to the listed limit (default five) | required |
 
 ### xAI option support
 

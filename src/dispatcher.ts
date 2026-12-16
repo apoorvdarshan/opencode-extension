@@ -1,3 +1,4 @@
+import { object, readModel, retired, type ImageModel } from "./capabilities.ts"
 import type { CodexAuth } from "./types.ts"
 
 // Lists the Codex models the signed-in ChatGPT account can use. The catalog
@@ -32,7 +33,7 @@ export const parseModelCatalog = (body: unknown): string[] => {
     const slug = typeof model?.slug === "string" ? model.slug : typeof model?.id === "string" ? model.id : undefined
     if (!slug || !slug.trim()) return
     if (model?.visibility === "hide" || model?.visibility === "none") return
-    if (model?.supported_in_api === false) return
+    if (retired(model ?? {})) return
     const priority = typeof model?.priority === "number" ? model.priority : Number.MAX_SAFE_INTEGER - list.length + index
     entries.push({ slug, priority })
   })
@@ -53,6 +54,7 @@ type Fetch = (input: string, init?: RequestInit) => Promise<Response>
 
 interface CacheEntry {
   models: string[]
+  images: ImageModel[]
   expires: number
 }
 
@@ -70,7 +72,7 @@ export class DispatcherSelector {
   async candidates(auth: CodexAuth): Promise<string[]> {
     if (this.pinned) return [this.pinned]
     const rejected = this.rejected.get(auth.accountId) ?? new Set<string>()
-    const discovered = (await this.catalog(auth)).filter(id => !id.startsWith("gpt-image-"))
+    const discovered = (await this.catalog(auth)).models.filter(id => !id.startsWith("gpt-image-"))
     const ordered = [...discovered, ...(discovered.length ? [] : [DEFAULT_DISPATCHER_MODEL])]
     return ordered.filter((model) => !rejected.has(model))
   }
@@ -83,10 +85,12 @@ export class DispatcherSelector {
     this.rejected.set(auth.accountId, set)
   }
 
-  async catalog(auth: CodexAuth): Promise<string[]> {
+  async catalog(auth: CodexAuth, cachedOnly = false): Promise<CacheEntry> {
     const cached = this.cache.get(auth.accountId)
-    if (cached && cached.expires > this.now()) return cached.models
+    if (cached && cached.expires > this.now()) return cached
+    if (cachedOnly) return { models: [], images: [], expires: 0 }
     let models: string[] = []
+    const images: ImageModel[] = []
     try {
       const url = `${CODEX_MODELS_URL}?client_version=${encodeURIComponent(CODEX_CLIENT_VERSION)}`
       const response = await this.fetcher(url, {
@@ -98,13 +102,25 @@ export class DispatcherSelector {
           accept: "application/json",
         },
       })
-      if (response.ok) models = parseModelCatalog(await response.json())
+      if (response.ok) {
+        const body = object(await response.json())
+        models = parseModelCatalog(body)
+        for (const rows of [body.models, body.data, body.image_models]) {
+          if (!Array.isArray(rows)) continue
+          for (const entry of rows) {
+            const row = object(entry)
+            const id = typeof entry === "string" ? entry : row.slug ?? row.id
+            if (typeof id === "string" && id.startsWith("gpt-image-")) images.push(readModel(id, row))
+          }
+        }
+      }
     } catch {
       // Discovery is best effort; fall back to the default dispatcher.
     }
     // Both image and dispatcher selection read this catalog during a single request.
     // Briefly reuse an empty result to avoid a second timeout on the same call.
-    this.cache.set(auth.accountId, { models, expires: this.now() + (models.length ? CACHE_MS : 5000) })
-    return models
+    const result = { models, images, expires: this.now() + (models.length || images.length ? CACHE_MS : 5000) }
+    this.cache.set(auth.accountId, result)
+    return result
   }
 }

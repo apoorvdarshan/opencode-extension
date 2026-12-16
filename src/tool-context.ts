@@ -20,12 +20,31 @@ export const prepareImageTools = async (
       ? `Using ${connector.id} image fallback. Reason: ${connector.fallback.reasons.join("\n")}`
       : ""
     if (fallback) event.system.push({ type: "text", text: fallback })
+    // No provider request during a chat turn. After listing, expose the cached IDs
+    // and the union of their settings. Execution validates the selected model.
+    const catalog = await connector.catalog(true)
     for (const name of names) {
       const tool = event.tools[name]!
-      // Replace only request-local values. Never mutate the global registration.
+      const schema = imageInputForConnector(actions[name], connector.id)
+      const props = schema.properties as Record<string, { enum?: readonly string[]; maxItems?: number; type: string }>
+      const models = catalog.models.filter(m => name !== "edit_image" || m.options.maxReferences !== 0)
+      if (models.some(m => m.source === "catalog")) props.model.enum = models.map(m => m.model)
+      if (models.length) {
+        if (props.images) props.images.maxItems = Math.max(...models.map(m => m.options.maxReferences ?? 5))
+        for (const key of ["size", "quality", "aspect_ratio", "resolution", "background", "output_format"] as const) {
+          if (!props[key]) continue
+          const values = models.flatMap(m => m.options[key] ?? [])
+          if (values.length) props[key].enum = [...new Set(values)]
+        }
+      } else {
+        delete event.tools[name]
+        continue
+      }
+      const current = catalog.default && models.find(m => m.model === catalog.default)
+      const label = current && current.source !== "fallback" ? current.model : models[0]?.source === "catalog" ? models[0].model : connector.model
       event.tools[name] = {
-        description: `${tool.description} Selected connector: ${connector.id}; image model: ${connector.model}. ${fallback} Call this tool directly, not through execute.`,
-        input: imageInputForConnector(actions[name], connector.id),
+        description: `${tool.description} Selected connector: ${connector.id}; image model: ${label}. ${fallback} Call this tool directly, not through execute.`,
+        input: schema,
       }
     }
   } catch (error) {

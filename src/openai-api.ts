@@ -1,3 +1,4 @@
+import type { Limits } from "./capabilities.ts"
 import { mimeFromBytes } from "./paths.ts"
 import type { GeneratedImage, ImageAction, ImageOptions } from "./types.ts"
 
@@ -13,6 +14,7 @@ export const buildOpenAIApiRequest = (
   action: ImageAction,
   imageDataUrls: string[],
   model: string,
+  limits?: Limits,
 ): { url: string; body: string | FormData } => {
   const fields: Record<string, string> = {
     model,
@@ -30,7 +32,7 @@ export const buildOpenAIApiRequest = (
       body: JSON.stringify({ ...fields, n: 1 }),
     }
   }
-  if (imageDataUrls.length < 1 || imageDataUrls.length > 5) {
+  if (imageDataUrls.length < 1 || imageDataUrls.length > (limits?.maxReferences ?? 5)) {
     throw new Error("OpenAI image editing requires one to five reference images.")
   }
   const form = new FormData()

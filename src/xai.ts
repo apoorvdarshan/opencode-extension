@@ -1,3 +1,4 @@
+import type { Limits } from "./capabilities.ts"
 import sharp from "sharp"
 import { mimeFromBytes } from "./paths.ts"
 import type { GeneratedImage, ImageAction, ImageFormat, ImageOptions } from "./types.ts"
@@ -10,7 +11,7 @@ export interface XaiRequest {
   prompt: string
   n: 1
   response_format: "b64_json"
-  quality: "auto" | "low" | "medium"
+  quality: string
   aspect_ratio?: ImageOptions["aspectRatio"]
   resolution?: ImageOptions["resolution"]
   image?: { url: string }
@@ -21,13 +22,14 @@ export const buildXaiRequest = (
   options: ImageOptions,
   action: ImageAction,
   imageDataUrls: string[],
+  limits?: Limits,
 ): XaiRequest => {
-  if (options.quality === "high") throw new Error("xAI supports quality auto, low, or medium, not high.")
+  if (options.quality === "high" && !limits?.quality?.includes("high")) throw new Error("xAI supports quality auto, low, or medium, not high.")
   if (options.background !== "auto") throw new Error("xAI supports background auto only.")
   if (options.aspectRatio !== undefined && options.size !== "auto") {
     throw new Error("aspect_ratio cannot be combined with an explicit size.")
   }
-  if (action === "edit" && (imageDataUrls.length < 1 || imageDataUrls.length > 5)) {
+  if (action === "edit" && (imageDataUrls.length < 1 || imageDataUrls.length > (limits?.maxReferences ?? 5))) {
     throw new Error("xAI editing requires one to five reference images.")
   }
   if (action === "generate" && imageDataUrls.length) {
@@ -36,7 +38,7 @@ export const buildXaiRequest = (
   if (imageDataUrls.some((url) => !/^data:image\/(png|jpeg|webp);base64,/.test(url))) {
     throw new Error("xAI reference images must be PNG, JPEG, or WebP.")
   }
-  const ratios = { "1024x1024": "1:1", "1536x1024": "3:2", "1024x1536": "2:3" } as const
+  const ratios: Record<string, string> = { "1024x1024": "1:1", "1536x1024": "3:2", "1024x1536": "2:3" } as const
   const ratio = options.aspectRatio ?? (options.size === "auto" ? undefined : ratios[options.size])
   return {
     model: XAI_IMAGE_MODEL,

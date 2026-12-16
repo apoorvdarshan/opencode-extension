@@ -16,7 +16,7 @@ const oauth = {
     "https://api.openai.com/auth": { chatgpt_account_id: "account" },
   })).toString("base64url")}.signature`,
 }
-const key = { type: "key", key: "xai-test" }
+const key = { type: "key", key: "context-test" }
 
 const credentials = (values: Record<string, unknown>, attempts: string[] = []): Context["integration"] => ({
   connection: {
@@ -234,7 +234,7 @@ test("plugin registers direct image tools and narrows them through the actual co
     },
   } as unknown as Context
   await plugin.setup(ctx)
-  expect(tools.map((tool) => tool.name)).toEqual(["generate_image", "edit_image"])
+  expect(tools.map((tool) => tool.name)).toEqual(["generate_image", "edit_image", "list_image_models"])
   // OpenCode partitions Code Mode inventory using this flag before context hooks.
   expect(tools.filter((tool) => tool.options?.codemode !== false)).toEqual([])
   const event = context("xai")
@@ -259,4 +259,53 @@ test("plugin registers direct image tools and narrows them through the actual co
     connector: "openai", prompt: "test", directory: ".", file_name: "test.png",
   }, { sessionID: "session", progress: async () => {} } as unknown as ToolContext)).rejects.toThrow("model unavailable")
   expect(calls).toBe(1)
+})
+
+test("catalog options reach the session and requests; retired models are blocked before upload", async () => {
+  const integration = credentials({ xai: { type: "key", key: "capability-test" } })
+  const requests: unknown[] = []
+  let reads = 0
+  globalThis.fetch = (async (_url, init) => {
+    if (init?.body) {
+      requests.push(JSON.parse(String(init.body)))
+      return new Response("test stop", { status: 429 })
+    }
+    reads++
+    return Response.json({ data: [
+      { id: "grok-imagine-image-9", deprecated: true },
+      { id: "grok-imagine-image-8", status: "retired" },
+      { id: "grok-imagine-image-4", capabilities: { image: {
+        resolutions: ["4K"], aspect_ratios: ["7:5"], qualities: ["high"], max_reference_images: 7,
+      } } },
+      { id: "grok-imagine-image-5", maxInputImages: 0 },
+    ] })
+  }) as typeof fetch
+  const tools: Info[] = []
+  await plugin.setup({
+    options: {}, integration,
+    tool: { transform: (fn: (editor: { add: (tool: Info) => void }) => void) => fn({ add: tool => tools.push(tool) }) },
+    session: { hook: async () => {}, get: async () => ({ location: { directory: "/project" } }) },
+  } as unknown as Context)
+  const tool = { sessionID: "fixture", progress: async () => {} } as unknown as ToolContext
+  const result = await tools[2]!.execute({ connector: "xai" }, tool)
+  const text = result.content?.[0]
+  if (!text || typeof text === "string" || text.type !== "text") throw new Error("expected a model list")
+  const catalog = JSON.parse(text.text)
+  expect(catalog.default).toBe("grok-imagine-image-5")
+  expect(catalog.models.map((m: { model: string }) => m.model)).toEqual(["grok-imagine-image-5", "grok-imagine-image-4"])
+  expect(catalog.models[1].reported).toContain("resolution")
+  const event = context("xai")
+  await prepareImageTools(integration, {}, event)
+  const props = schema(event, "edit_image").properties
+  expect(props.model?.enum).toEqual(["grok-imagine-image-4"])
+  expect(props.resolution?.enum).toEqual(["4k"])
+  expect(props.images).toMatchObject({ maxItems: 7 })
+  const args = { connector: "xai", prompt: "fixture", directory: ".", file_name: "fixture.png",
+    model: "grok-imagine-image-4", resolution: "4k", aspect_ratio: "7:5", quality: "high" }
+  await expect(tools[0]!.execute({ ...args, model: "grok-imagine-image-9" }, tool)).rejects.toThrow("retired")
+  await expect(tools[0]!.execute({ ...args, resolution: "2k" }, tool)).rejects.toThrow("resolution")
+  await expect(tools[0]!.execute(args, tool)).rejects.toThrow("429")
+  expect(requests).toHaveLength(1)
+  expect(requests[0]).toMatchObject({ model: args.model, resolution: "4k", aspect_ratio: "7:5", quality: "high" })
+  expect(reads).toBe(1)
 })

@@ -1,4 +1,5 @@
-import { imageCatalog, rankImages } from "./discovery.ts"
+import { imageCatalog, modelSelection } from "./discovery.ts"
+import { validateModel } from "./capabilities.ts"
 import type { Context } from "@opencode-ai/plugin/promise/plugin"
 import { resolveGoogleAuth, resolveOpenAIAuth, resolveXaiAuth } from "./auth.ts"
 import { buildOpenAIApiRequest, generateWithOpenAIApi } from "./openai-api.ts"
@@ -17,6 +18,7 @@ import { ConnectorUnavailableError } from "./errors.ts"
 import type { GeneratedImage, ImageAction, ImageOptions } from "./types.ts"
 
 interface ConnectorInput {
+  model?: string
   options: ImageOptions
   action: ImageAction
   imageDataUrls: string[]
@@ -45,17 +47,21 @@ const selectorFor = (pinned: string | undefined): DispatcherSelector => {
 const openai = async (integration: Context["integration"], config: PluginConfig) => {
   const resolved = await resolveOpenAIAuth(integration)
   const selector = selectorFor(config.openaiDispatcherModel)
+  const catalog = async (cachedOnly = false) => modelSelection("openai", resolved.type === "key"
+    ? await imageCatalog("openai", resolved.key, cachedOnly)
+    : (await selector.catalog(resolved.auth, cachedOnly)).images, [DEFAULT_OPENAI_MODEL], config.openaiModel)
   return {
+    catalog,
     model: config.openaiModel ?? `auto (fallback: ${DEFAULT_OPENAI_MODEL})`,
-    async generate({ options, action, imageDataUrls, requestId }: ConnectorInput): Promise<ConnectorResult> {
+    async generate({ model: requested, options, action, imageDataUrls, requestId }: ConnectorInput): Promise<ConnectorResult> {
       if (options.aspectRatio !== undefined || options.resolution !== undefined) {
         throw new Error("aspect_ratio and resolution are not supported by the OpenAI image connector.")
       }
-      const model = config.openaiModel ?? rankImages("openai", resolved.type === "key"
-        ? await imageCatalog("openai", resolved.key)
-        : await selector.catalog(resolved.auth), DEFAULT_OPENAI_MODEL)[0] ?? DEFAULT_OPENAI_MODEL
+      const [choice] = (await catalog()).select(requested, action === "edit")
+      const model = choice.id
+      const limits = validateModel("openai", choice, options, imageDataUrls.length)
       if (resolved.type === "key") {
-        const request = buildOpenAIApiRequest(options, action, imageDataUrls, model)
+        const request = buildOpenAIApiRequest(options, action, imageDataUrls, model, limits)
         const image = await generateWithOpenAIApi(resolved.key, request, requestId)
         return { image, connector: "openai", model, billing: "api" }
       }
@@ -72,12 +78,16 @@ const openai = async (integration: Context["integration"], config: PluginConfig)
 
 const xai = async (integration: Context["integration"], config: PluginConfig) => {
   const auth = await resolveXaiAuth(integration)
+  const catalog = async (cachedOnly = false) => modelSelection("xai", await imageCatalog("xai", auth.bearer, cachedOnly), [XAI_IMAGE_MODEL], config.xaiModel)
   return {
+    catalog,
     model: config.xaiModel ?? `auto (fallback: ${XAI_IMAGE_MODEL})`,
-    async generate({ options, action, imageDataUrls, requestId }: ConnectorInput): Promise<ConnectorResult> {
-      const request = buildXaiRequest(options, action, imageDataUrls)
-      const model = config.xaiModel ??
-        rankImages("xai", await imageCatalog("xai", auth.bearer), XAI_IMAGE_MODEL)[0] ?? XAI_IMAGE_MODEL
+    async generate({ model: requested, options, action, imageDataUrls, requestId }: ConnectorInput): Promise<ConnectorResult> {
+      if (options.background !== "auto") throw new Error("xAI supports background auto only.")
+      const [choice] = (await catalog()).select(requested, action === "edit")
+      const model = choice.id
+      const limits = validateModel("xai", choice, options, imageDataUrls.length)
+      const request = buildXaiRequest(options, action, imageDataUrls, limits)
       request.model = model
       const image = await generateWithXai(auth.bearer, request, action, options.outputFormat, requestId)
       return { image, connector: "xai", model, billing: auth.billing }
@@ -87,15 +97,19 @@ const xai = async (integration: Context["integration"], config: PluginConfig) =>
 
 const google = async (integration: Context["integration"], config: PluginConfig) => {
   const auth = await resolveGoogleAuth(integration)
+  const catalog = async (cachedOnly = false) => modelSelection("google", await imageCatalog("google", auth.key, cachedOnly), googleModelCandidates(undefined), config.googleModel)
   return {
+    catalog,
     model: config.googleModel ?? `auto (fallback: ${DEFAULT_GOOGLE_MODEL})`,
-    async generate({ options, action, imageDataUrls, requestId }: ConnectorInput): Promise<ConnectorResult> {
-      const discovered = config.googleModel ? [] : rankImages("google", await imageCatalog("google", auth.key), DEFAULT_GOOGLE_MODEL)
-      const models = [...new Set([...discovered, ...googleModelCandidates(config.googleModel)])]
+    async generate({ model: requested, options, action, imageDataUrls, requestId }: ConnectorInput): Promise<ConnectorResult> {
+      const choices = (await catalog()).select(requested, action === "edit")
       const { model, ...image } = await generateWithGoogle(
         auth.key,
-        models,
-        id => buildGoogleRequest(options, action, imageDataUrls, id),
+        choices.map(choice => choice.id),
+        id => {
+          const limits = validateModel("google", choices.find(choice => choice.id === id)!, options, imageDataUrls.length)
+          return buildGoogleRequest(options, action, imageDataUrls, id, limits)
+        },
         options.outputFormat,
         requestId,
       )

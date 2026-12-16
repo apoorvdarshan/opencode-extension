@@ -1,3 +1,4 @@
+import type { Limits } from "./capabilities.ts"
 import sharp from "sharp"
 import { mimeFromBytes } from "./paths.ts"
 import { GOOGLE_ASPECT_RATIOS, type GeneratedImage, type ImageAction, type ImageFormat, type ImageOptions } from "./types.ts"
@@ -19,7 +20,7 @@ export interface GoogleRequest {
   contents: Array<{ role: "user"; parts: GooglePart[] }>
   generationConfig: {
     responseModalities: ["TEXT", "IMAGE"]
-    imageConfig: { aspectRatio?: string; imageSize?: "1K" | "2K" | "4K" }
+    imageConfig: { aspectRatio?: string; imageSize?: string }
   }
 }
 
@@ -28,6 +29,7 @@ export const buildGoogleRequest = (
   action: ImageAction,
   imageDataUrls: string[],
   model: string,
+  limits?: Limits,
 ): GoogleRequest => {
   if (options.quality !== "auto") throw new Error("Google image models support quality auto only.")
   if (options.background !== "auto") throw new Error("Google image models support background auto only.")
@@ -35,17 +37,17 @@ export const buildGoogleRequest = (
     throw new Error("aspect_ratio cannot be combined with an explicit size.")
   }
   if (options.aspectRatio !== undefined && options.aspectRatio !== "auto" &&
-      !(GOOGLE_ASPECT_RATIOS as readonly string[]).includes(options.aspectRatio)) {
+      !(limits?.aspect_ratio ?? GOOGLE_ASPECT_RATIOS as readonly string[]).includes(options.aspectRatio)) {
     throw new Error(`Google image models support aspect ratios: ${GOOGLE_ASPECT_RATIOS.join(", ")}.`)
   }
-  if (action === "edit" && (imageDataUrls.length < 1 || imageDataUrls.length > 5)) {
+  if (action === "edit" && (imageDataUrls.length < 1 || imageDataUrls.length > (limits?.maxReferences ?? 5))) {
     throw new Error("Google image editing requires one to five reference images.")
   }
   if (action === "generate" && imageDataUrls.length) {
     throw new Error("Google image generation does not accept reference images.")
   }
   // Older (2.5) image models do not accept a resolution tier.
-  if (options.resolution !== undefined && options.resolution !== "1k" && /^gemini-[12](?:[.-]|$)/.test(model)) {
+  if (options.resolution !== undefined && options.resolution !== "1k" && !limits?.resolution?.includes(options.resolution) && /^gemini-[12](?:[.-]|$)/.test(model)) {
     throw new Error(`${model} does not support 2k or 4k resolution. Use a Gemini 3 or newer image model.`)
   }
 
@@ -58,13 +60,13 @@ export const buildGoogleRequest = (
     parts.push({ inlineData: { mimeType: match[1]!, data: match[2]! } })
   }
 
-  const ratios = { "1024x1024": "1:1", "1536x1024": "3:2", "1024x1536": "2:3" } as const
+  const ratios: Record<string, string> = { "1024x1024": "1:1", "1536x1024": "3:2", "1024x1536": "2:3" } as const
   const aspectRatio = options.aspectRatio && options.aspectRatio !== "auto"
     ? options.aspectRatio
     : options.size === "auto" ? undefined : ratios[options.size]
   const imageSize = options.resolution === undefined
     ? undefined
-    : (options.resolution.toUpperCase() as "1K" | "2K" | "4K")
+    : options.resolution.toUpperCase()
 
   return {
     contents: [{ role: "user", parts }],
