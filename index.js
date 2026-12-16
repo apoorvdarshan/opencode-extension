@@ -29,7 +29,8 @@
  *         providers that have no chain of their own. A session moves down
  *         from whichever entry it is on; a model that is not in its chain
  *         starts at the first entry. A model with no chain under its own
- *         provider continues any chain that lists it.
+ *         provider continues any chain that lists it. For 10 minutes after
+ *         a switch, the selected model continues the original chain first.
  *
  *         An entry is "provider/model" or "provider/model#effort":
  *         - model is an exact ID from `opencode models`, or
@@ -89,7 +90,7 @@ export default Plugin.define({
       return
     }
     const logPath = resolveLogPath(ctx.options?.log)
-    const failures = new Map()
+    const sessions = new Map()
 
     await ctx.session.hook("retry", async (event) => {
       try {
@@ -104,18 +105,21 @@ export default Plugin.define({
       const current = toRef(event.model)
       if (await isSideRequest(event.sessionID, current)) return
 
-      const failed = remember(event.sessionID, current, Date.now())
-      const chain = chains.get(current.providerID) ?? chainListing(current) ?? chains.get("*")
+      const state = remember(event.sessionID, current, Date.now())
+      const route = state.route
+      const chain = route?.remaining ?? chains.get(current.providerID) ?? chainListing(current) ?? chains.get("*")
       if (!chain) return
 
       const available = (await ctx.model.list()).data
-      const next = pickNext(chain, current, available, failed)
+      const choice = pickNext(chain, current, available, state.failed, !!route)
       const reason = describe(event.error)
-      if (!next) {
+      if (!choice) {
         await log(`exhausted session=${event.sessionID} agent=${event.agent} model=${format(current)} ${reason}`)
         return
       }
+      const { next, remaining } = choice
       await ctx.session.switchModel({ sessionID: event.sessionID, model: next })
+      state.route = { remaining, target: modelKey(next), at: Date.now() }
       event.decision = { retry: true, delay: 0 }
       await log(
         `switch session=${event.sessionID} agent=${event.agent} from=${format(current)} to=${format(next)} ${reason}`,
@@ -142,17 +146,19 @@ export default Plugin.define({
     }
 
     function remember(sessionID, ref, now) {
-      let models = failures.get(sessionID)
-      if (!models) {
-        models = new Map()
-        failures.set(sessionID, models)
-        if (failures.size > MAX_TRACKED_SESSIONS) failures.delete(failures.keys().next().value)
+      let state = sessions.get(sessionID)
+      if (!state) {
+        state = { failed: new Map() }
+        sessions.set(sessionID, state)
+        if (sessions.size > MAX_TRACKED_SESSIONS) sessions.delete(sessions.keys().next().value)
       }
-      for (const [key, at] of models) {
-        if (now - at > COOLDOWN_MS) models.delete(key)
+      const { failed, route } = state
+      if (route && (route.target !== modelKey(ref) || now - route.at >= COOLDOWN_MS)) state.route = undefined
+      for (const [key, at] of failed) {
+        if (now - at >= COOLDOWN_MS) failed.delete(key)
       }
-      models.set(modelKey(ref), now)
-      return models
+      failed.set(modelKey(ref), now)
+      return state
     }
 
     async function log(line) {
@@ -179,15 +185,18 @@ function shouldSwitch(error) {
 
 // Walks down from the session's place in the chain to the first entry that
 // resolves to a usable model other than the current one.
-function pickNext(chain, current, available, failed) {
-  const index = chain.findIndex((entry) => standsFor(entry, current))
-  for (const entry of chain.slice(index + 1)) {
+function pickNext(chain, current, available, failed, continuing) {
+  const start = continuing ? 0 : chain.findIndex((entry) => standsFor(entry, current)) + 1
+  for (let i = start; i < chain.length; i++) {
+    const entry = chain[i]
     if (standsFor(entry, current)) continue
     const ref = resolve(entry, available)
     if (!ref) continue
     if (modelKey(ref) === modelKey(current)) continue
     if (failed.has(modelKey(ref))) continue
-    return ref
+    // A later wildcard matching the failed model must not send us back to its provider.
+    const remaining = chain.slice(i + 1).filter((item) => !standsFor(item, current))
+    return { next: ref, remaining }
   }
 }
 

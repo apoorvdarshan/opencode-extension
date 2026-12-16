@@ -191,6 +191,25 @@ test("disabled and missing models are skipped", async () => {
   assert.deepEqual(state.switches.at(-1).model, { providerID: "opencode-go", id: "deepseek-v4-pro", variant: "max" })
 })
 
+test("cross-provider retries keep the original order even with different model IDs", async () => {
+  const end = "opencode-go/deepseek-*-flash#max"
+  const state = await load({ ...quiet, chains: {
+    openai: ["claude-agent/opus", end],
+    "claude-agent": ["claude-agent/opus", "openai/gpt-*", end],
+    anthropic: ["anthropic/opus", "openai/gpt-*", "anthropic/*", end],
+  } })
+  for (const [providerID, id, first] of [
+    ["openai", "gpt-fast", "opus"],
+    ["anthropic", "claude-opus-5-5", "gpt-6.2-sol"],
+  ]) {
+    await fail(state, id, { providerID, id })
+    assert.equal(state.sessionModels[id].id, first)
+    const event = await fail(state, id, state.sessionModels[id])
+    assert.deepEqual(event.decision, { retry: true, delay: 0 })
+    assert.deepEqual(state.sessionModels[id], { providerID: "opencode-go", id: "deepseek-v4.1-flash", variant: "max" })
+  }
+})
+
 test("two chains cannot bounce a session back and forth", async () => {
   const state = await load({ chains: { a: ["a/1", "b/1"], b: ["b/1", "a/1"] }, ...quiet })
   await fail(state, "s1", { providerID: "a", id: "1" })

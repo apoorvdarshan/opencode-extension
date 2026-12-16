@@ -19,7 +19,7 @@ Here, a Claude subscription session on Fable retries on Opus. An Anthropic API s
 
 ### Which list wins?
 
-On each eligible failure, the plugin checks these in order:
+For 10 minutes after each automatic switch, a failure on the selected model continues from the next entry in the original chain. This prevents a second provider’s chain from sending the session back to another version of the first model. An exhausted chain stops there. After that window, or on a different model, selection starts again:
 
 1. The current model’s provider has its own chain. Use it.
 2. Otherwise, use the first chain containing the current model. This lets a session keep moving after a cross-provider switch.
