@@ -18,11 +18,16 @@ const families = {
 
 export function rankImages(provider: ConnectorId, ids: string[], preferred: string): string[] {
   const version = (id: string) => families[provider].exec(id)?.[1] ?? "0"
+  // Catalogs do not expose a quality score. Break version ties by variant.
+  const quality = (id: string) => {
+    if (id.endsWith("-sunburst") || id.endsWith("-pro-image")) return 2
+    if (/-(flare|mini|lite-image)$/.test(id)) return 0
+    return 1
+  }
   return [...new Set(ids)].filter(id => families[provider].test(id)).sort((a, b) =>
     version(b).localeCompare(version(a), "en", { numeric: true }) ||
+    quality(b) - quality(a) ||
     Number(b === preferred) - Number(a === preferred) ||
-    Number(b.includes("flash-image")) - Number(a.includes("flash-image")) ||
-    Number(b.endsWith("sunburst")) - Number(a.endsWith("sunburst")) ||
     a.localeCompare(b))
 }
 

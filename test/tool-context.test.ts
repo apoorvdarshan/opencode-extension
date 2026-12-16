@@ -309,3 +309,21 @@ test("catalog options reach the session and requests; retired models are blocked
   expect(requests[0]).toMatchObject({ model: args.model, resolution: "4k", aspect_ratio: "7:5", quality: "high" })
   expect(reads).toBe(1)
 })
+
+test("fixed image routing ignores chat provider, including a connected fallback", async () => {
+  const config = { primaryConnector: "openai", fallbackConnector: "xai" } as const
+  for (const chat of ["anthropic", "xai", "google", "openai"]) {
+    const event = context(chat)
+    const attempts: string[] = []
+    await prepareImageTools(credentials({ openai: oauth, xai: key, google: key }, attempts), config, event)
+    expect(attempts).toEqual(["openai"])
+    expect(event.system).toEqual([])
+    expect(schema(event).properties.connector?.enum).toEqual(["openai"])
+  }
+  const event = context("google")
+  const attempts: string[] = []
+  await prepareImageTools(credentials({ google: key, xai: key }, attempts), config, event)
+  expect(attempts).toEqual(["openai", "xai"])
+  expect(schema(event, "edit_image").properties.connector?.enum).toEqual(["xai"])
+  expect(JSON.stringify(event.system)).toContain("Using xai image fallback")
+})

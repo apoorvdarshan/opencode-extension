@@ -36,3 +36,14 @@ test("rejects invalid OpenAI image model IDs", () => {
     expect(() => parsePluginConfig({ openaiModel })).toThrow("openaiModel must be a GPT Image model ID")
   }
 })
+
+test("primary and fallback connectors support independent model pins", () => {
+  const config = parsePluginConfig({
+    primaryConnector: "google", fallbackConnector: "xai",
+    googleModel: "gemini-3-pro-image", xaiModel: "grok-imagine-image-2.0",
+  })
+  expect(connectorCandidates("openai", config)).toEqual(["google", "xai"])
+  expect(connectorCandidates(undefined, config)).toEqual(["google", "xai"])
+  expect(connectorCandidates("google", { primaryConnector: "xai", fallbackConnector: "xai" })).toEqual(["xai"])
+  expect(() => parsePluginConfig({ primaryConnector: "unknown" })).toThrow("primaryConnector")
+})

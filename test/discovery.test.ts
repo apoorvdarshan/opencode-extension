@@ -79,3 +79,9 @@ test("xAI pin overrides discovery; concurrent catalog reads share a request per 
   await Promise.all(["one", "two", "one"].map(key => imageCatalog("xai", key)))
   expect(reads).toBe(3)
 })
+
+test("auto prefers the newest stable version, then the quality variant", () => {
+  expect(rankImages("openai", ["gpt-image-3-flare", "gpt-image-3-sunburst", "gpt-image-4-preview"], "gpt-image-3-flare")[0]).toBe("gpt-image-3-sunburst")
+  expect(rankImages("google", ["gemini-3-flash-image", "gemini-3-pro-image"], "gemini-3-flash-image")[0]).toBe("gemini-3-pro-image")
+  expect(rankImages("xai", ["grok-imagine-image-2.0", "grok-imagine-image-3.0"], "grok-imagine-image-2.0")[0]).toBe("grok-imagine-image-3.0")
+})

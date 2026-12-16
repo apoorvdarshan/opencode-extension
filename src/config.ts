@@ -4,6 +4,7 @@ export const DEFAULT_OPENAI_MODEL = "gpt-image-2.6-sunburst"
 export type ConnectorId = (typeof CONNECTOR_IDS)[number]
 
 export interface PluginConfig {
+  primaryConnector?: ConnectorId
   fallbackConnector?: ConnectorId
   openaiModel?: string
   openaiDispatcherModel?: string
@@ -45,6 +46,13 @@ export const parsePluginConfig = (options: Readonly<Record<string, unknown>>): P
     }
     config.googleModel = model
   }
+  const primary = options.primaryConnector
+  if (primary !== undefined) {
+    if (typeof primary !== "string" || !isConnectorId(primary)) {
+      throw new Error(`primaryConnector must be one of: ${CONNECTOR_IDS.join(", ")}.`)
+    }
+    config.primaryConnector = primary
+  }
   const fallback = options.fallbackConnector
   if (fallback === undefined || fallback === null || fallback === false) {
     return config
@@ -62,7 +70,8 @@ export const connectorCandidates = (
   config: PluginConfig,
 ): ConnectorId[] => {
   const result: ConnectorId[] = []
-  if (currentProvider && isConnectorId(currentProvider)) result.push(currentProvider)
+  const primary = config.primaryConnector ?? currentProvider
+  if (primary && isConnectorId(primary)) result.push(primary)
   if (config.fallbackConnector && !result.includes(config.fallbackConnector)) {
     result.push(config.fallbackConnector)
   }

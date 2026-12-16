@@ -69,22 +69,23 @@ Choose OpenAI and sign in with ChatGPT.
 
 ## Connector selection
 
-The plugin first checks the provider used by the current OpenCode session. If that provider has an image connector, it is used. Supported provider IDs are `openai`, `xai`, and `google`.
-
-Set `fallbackConnector` to use another configured connector when the current provider cannot generate images:
+Set `primaryConnector` to choose an image provider independently of the chat model. The example uses GPT Image for generation and edits in every session, including Claude and Grok chats. If the OpenAI connection is unavailable, the plugin checks xAI. Both settings accept `openai`, `xai` or `google`. This option requires the GitHub version after npm 0.2.0.
 
 ```jsonc
 {
-  "plugins": [
-    {
-      "package": "@apoorvdarshan/opencode-image-gen",
-      "options": { "fallbackConnector": "openai" },
-    },
-  ],
+  "plugins": [{
+    "package": "github:apoorvdarshan/opencode-image-gen",
+    "options": {
+      "primaryConnector": "openai",
+      "fallbackConnector": "xai"
+    }
+  }]
 }
 ```
 
-Omit the option or set it to `false` to fail instead of falling back:
+Omit `primaryConnector` to retain chat-based routing. Leave model IDs unset for automatic selection on either provider. To choose exact models, add e.g. `"openaiModel": "gpt-image-2.6-sunburst"` and `"xaiModel": "grok-imagine-image-2.0"` to the same options.
+
+Omit `fallbackConnector` or set it to `false` to fail instead of falling back:
 
 ```jsonc
 "options": { "fallbackConnector": false }
@@ -94,7 +95,7 @@ The OpenAI connector accepts either credential type from `/connect`. A ChatGPT O
 
 ### Automatic image model selection
 
-On an image request the plugin reads the active provider's catalog and prefers the highest numeric version in a compatible stable family. It caches successful reads for an hour per account or credential. Ordinary chats do not fetch image catalogs. New model families or incompatible request formats may need plugin changes. Prices and capabilities can vary by model.
+On an image request the plugin reads the active provider's catalog and prefers the highest numeric version in a compatible stable family. Within a version it favors Sunburst or Pro over speed-focused variants. This is a naming heuristic; catalogs do not score output quality. It caches successful reads for an hour per account or credential. Ordinary chats do not fetch image catalogs. New model families or incompatible request formats may need plugin changes. Prices and capabilities can vary by model.
 
 - OpenAI keys and xAI keys or SuperGrok OAuth use their respective `/v1/models` endpoints. ChatGPT OAuth uses only the Codex catalog. It may list only chat models, in which case the plugin uses the GPT Image fallback above.
 - Google uses Gemini ListModels with an API key only. Only image models supporting `generateContent` are considered.
@@ -171,7 +172,7 @@ The plugin reuses your active xAI connection, including SuperGrok subscription O
 }
 ```
 
-The session provider takes precedence: a working OpenAI connector still wins over an xAI fallback. Fallback occurs only when a connector's connection is unavailable, not after an API error or unsupported option. Credentials stay in OpenCode's integration system, not plugin options.
+An explicit primary connector takes precedence over the session provider. Fallback occurs only when a connector's connection is unavailable, not after an API error or unsupported option. Credentials stay in OpenCode's integration system, not plugin options.
 
 Before each model request, the plugin resolves the effective connector and presents only its supported arguments. For example, an xAI session falling back to OpenAI sees OpenAI's schema, without `aspect_ratio` or `resolution`. The schema fixes the required `connector` argument to the selected connector; it is not a user-selectable override.
 
@@ -187,7 +188,7 @@ Image tools are **direct tools**, not Code Mode tools: call `generate_image` or 
 
 Available in version 0.2.0 and later.
 
-Ask “List my xAI image models and their settings” in chat, then “Use the second model for this image.” The list tool takes a `connector` (`openai`, `xai` or `google`) and makes no generation request. Generation and editing use the session connector. Switch to that provider before choosing one of its models.
+Ask “List my xAI image models and their settings” in chat, then “Use the second model for this image.” The list tool takes a `connector` (`openai`, `xai` or `google`) and makes no generation request. Choose models from the active image connector for generation and editing.
 
 The list shows compatible stable models, the default, and the source of each entry (catalog, configured pin or bundled fallback). Explicitly deprecated, retired or hidden entries are excluded when reported by the provider. A per-call `model` overrides the configured default for that request only. Automatic mode prefers the highest compatible version; editing skips models that report zero reference inputs.
 
@@ -249,7 +250,7 @@ Directories and reference paths resolve from the active session's working direct
 
 ## How it works
 
-1. Before model dispatch, the plugin reads the effective request provider and resolves its image connector or the configured fallback through `ctx.integration.connection`.
+1. Before model dispatch, the plugin uses the configured primary connector or the effective request provider and resolves its image connector or the configured fallback through `ctx.integration.connection`.
 2. It narrows the direct tool schemas to that connector's arguments, with a fixed `connector` value.
 3. At execution, it validates the supplied arguments, reads the session working directory, and resolves the pinned connector's credentials again. It does not switch connectors mid-call.
 4. OpenAI sends a Responses request to ChatGPT's Codex backend with the hosted `image_generation` tool using the configured OpenAI image model. xAI sends a JSON request to `https://api.x.ai/v1/images/generations` or `/edits` using the selected image model and base64 output. Google sends a `generateContent` request to the Gemini API with image output enabled.

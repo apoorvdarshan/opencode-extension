@@ -150,7 +150,7 @@ export const resolveImageConnector = async (
 
   let unavailable: ConnectorUnavailableError | undefined
   const reasons: string[] = []
-  if (currentProvider !== candidates[0]) {
+  if (!config.primaryConnector && currentProvider !== candidates[0]) {
     reasons.push(`No image connector is registered for session provider ${currentProvider ?? "(unset)"}.`)
   }
   for (const id of candidates) {

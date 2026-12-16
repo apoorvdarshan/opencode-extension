@@ -2,11 +2,13 @@
   "$schema": "https://opencode.ai/config.json",
   "plugins": [
     {
-      "package": "@apoorvdarshan/opencode-image-gen",
+      "package": "github:apoorvdarshan/opencode-image-gen",
       "options": {
-        // Use "xai" for Grok Imagine or "google" for Gemini (Nano Banana); connect them with /connect.
-        // The current session's supported connector takes precedence over this fallback.
-        "fallbackConnector": "openai"
+        // Use the GitHub version for primaryConnector. Omit it to follow the chat provider.
+        "primaryConnector": "openai",
+        "fallbackConnector": "xai"
+        // Leave model IDs unset for auto-selection, or pin each provider independently.
+        // Optional: set "xaiModel" to an exact Grok Imagine image ID.
         // Optional: set "openaiModel" to a GPT Image model supported by your subscription.
         // Optional: set "openaiDispatcherModel" to pin the Codex chat model; by default the
         // best model available to your ChatGPT plan is picked automatically.
