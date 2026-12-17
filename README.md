@@ -1,76 +1,63 @@
-# OpenCode Image Gen
+# OpenCode Extension
 
-Generate and edit images in OpenCode V2 with your **ChatGPT subscription**. Sign in with ChatGPT via OAuth and use your plan’s image allowance. No separate API key needed if your plan includes Codex image generation.
+Generate images from a chat or keep working when a model hits a limit. Each plugin runs independently in [OpenCode V2](https://opencode.ai/docs/plugins).
 
-You can also use **SuperGrok** or an API key from OpenAI, xAI, or Google.
+| Plugin | What it does | Quick start |
+| --- | --- | --- |
+| [**Image Gen**](plugins/image-gen) | Create and edit images with ChatGPT, Grok or Gemini. | [Connect an account](plugins/image-gen#make-your-first-image) |
+| [**Fallback Chains**](plugins/fallback-chains) | Retry a failed request on the next model you choose, in the same session. | [Choose your models](plugins/fallback-chains#set-up-your-first-chain) |
 
-## Make your first image
-
-Install the [npm package](https://www.npmjs.com/package/@apoorvdarshan/opencode-image-gen) in your terminal:
+## Image Gen
 
 ```sh
 opencode plugin add @apoorvdarshan/opencode-image-gen
 ```
 
-In OpenCode, run `/connect`, choose **OpenAI**, and sign in with **ChatGPT**. If you’re already signed in, skip this step. Start a chat with an OpenAI model and try these two prompts, one at a time:
+Use `/connect` to sign in to an [eligible image provider](plugins/image-gen#which-account-pays-for-the-image). Try “Draw a lighthouse at sunset and save it as sunset.png.” Then ask “Edit sunset.png to show the same scene at night.”
 
-```text
-Draw a pixel-art lighthouse on a rocky coast at sunset. Save it as sunset.png.
-```
+![Illustration of the two prompts, from sunset to a moonlit lighthouse](plugins/image-gen/docs/lighthouse.svg)
 
-```text
-Edit sunset.png. Keep the lighthouse, turn the sun into a crescent moon,
-and switch on the beam. Save the result as night.png.
-```
+Edits send your reference image to the provider and save the result as a separate file. [Image settings and troubleshooting →](plugins/image-gen/docs/reference.md)
 
-![Illustration of the two prompts: a pixel lighthouse at sunset, then its beam shining over a moonlit sea](docs/lighthouse.svg)
+## Fallback Chains
 
-Both files land in your working directory. If `night.png` already exists, the plugin saves `night-v2.png`. **Edits upload the reference image to your provider** and leave the original untouched.
-
-[See a graphic made with the plugin](https://x.com/apoorvdarshan/status/2133149538290741267) · [Browse settings and examples](docs/reference.md)
-
-## Which account pays for the image?
-
-| Image provider | Choose in `/connect` | Usage counts against |
-| --- | --- | --- |
-| GPT Image | OpenAI → ChatGPT | Your eligible ChatGPT plan |
-| Grok Imagine | xAI → SuperGrok | Your SuperGrok plan with Imagine access |
-| GPT Image or Grok Imagine | OpenAI or xAI → API key | The corresponding API account |
-| Gemini (Nano Banana) | Google → [Gemini API key](https://aistudio.google.com/apikey) | Your Gemini API quota |
-
-## Can I use GPT Image while chatting with Claude?
-
-Yes. By default, the plugin follows your chat provider. For chats with Claude or another provider without an image tool, set `fallbackConnector` to `openai` in the plugin’s `options`.
-
-To **always use GPT Image**, even in a Grok or Gemini chat, use the GitHub version. It adds `primaryConnector`, which npm 0.2.0 doesn’t have. Replace the existing plugin entry in your OpenCode config with this one:
+Run `opencode models` and pick the models you want to try in order. Append an entry like this to the `plugins` array in your OpenCode config, replacing the example IDs with your own:
 
 ```json
 {
-  "package": "github:apoorvdarshan/opencode-image-gen",
+  "package": "@apoorvdarshan/opencode-fallback-chains",
   "options": {
-    "primaryConnector": "openai",
-    "fallbackConnector": "xai"
+    "chains": {
+      "claude-agent": ["claude-agent/fable", "claude-agent/opus", "opencode-go/deepseek-*-flash#max"]
+    }
   }
 }
 ```
 
-This checks OpenAI first and uses xAI only if the OpenAI connection is unavailable. A quota error or failed generation stops the request. The plugin won’t resend your prompt or images to another provider.
+![Example: Fable hits a limit, Opus is overloaded, and DeepSeek Flash answers](plugins/fallback-chains/docs/chain.svg)
 
-## How do I pick a model?
+The session stays on the model that took over. **Cross-provider retries send your request and context to the next provider.** Use a single provider to keep requests with one service. [Chain settings and error handling →](plugins/fallback-chains/docs/reference.md)
 
-Ask **“List my OpenAI image models and their settings.”** Then try **“Use the second one for this edit.”** Listing models doesn’t generate an image. Leave the choice open and the plugin picks the newest compatible stable version it can find.
+## Existing installations
 
-<details>
-<summary><strong>Missing tools, duplicate tools, or an access error?</strong></summary>
+Both npm names and plugin settings are unchanged. If you installed from GitHub, keep your options and use the corresponding `package` value:
 
-- **No image tools:** Check `/connect` and your chat provider. If they differ, [configure a fallback](docs/reference.md#provider-routing).
-- **Duplicate tools:** Keep one copy of the plugin. Remove the upstream entry if you switched versions. If OpenCode’s built-in image tool is enabled, set `experimental.image_generate` to `false`.
-- **Chat works but images fail:** Check that your plan includes Codex image generation or that your API key has image quota. A model appearing in a catalog doesn’t guarantee access.
+```text
+github:apoorvdarshan/opencode-extension#main::path:plugins/image-gen
+github:apoorvdarshan/opencode-extension#main::path:plugins/fallback-chains
+```
 
-</details>
+These entries follow `main`. The repository root still loads Image Gen for older Git installs. The [original Fallback Chains releases](https://github.com/apoorvdarshan/opencode-fallback-chains/releases) remain available in the archive.
 
-## About
+## Development
 
-This independent MIT-licensed plugin builds on [Marcio Costa Silva’s original plugin](https://github.com/mcostasilva/opencode-image-gen) and includes the former [Gemini plugin](https://github.com/apoorvdarshan/opencode-gemini-imagegen-plugin). The ChatGPT connection relies on an undocumented Codex endpoint that can change.
+Each folder under `plugins/` contains one package with its own configuration, tests and version. Run checks from the repository root:
 
-[Reference](docs/reference.md) · [Contributing](CONTRIBUTING.md) · [Security](SECURITY.md) · [License](LICENSE)
+```sh
+(cd plugins/image-gen && bun install --frozen-lockfile && bun run check)
+(cd plugins/fallback-chains && node --test test/unit.test.mjs && ./test/e2e.sh)
+```
+
+The fallback integration test uses an isolated OpenCode CLI and a local mock provider. See the [Image Gen development guide](plugins/image-gen/CONTRIBUTING.md) and the release guides for [Image Gen](plugins/image-gen/docs/releasing.md) and [Fallback Chains](plugins/fallback-chains/docs/releasing.md).
+
+[MIT license](LICENSE) · [Security](SECURITY.md) · [Image Gen credits](plugins/image-gen#about) · [Fallback Chains credits](plugins/fallback-chains#readme)

@@ -1,0 +1,30 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="960" height="224" viewBox="0 0 960 224" role="img" aria-labelledby="title">
+  <title id="title">One request: Fable hits a rate limit, Opus is overloaded, and DeepSeek Flash replies.</title>
+  <rect width="960" height="224" rx="16" fill="#11151d"/>
+  <g fill="#1c222e" stroke="#394353" stroke-width="2">
+    <rect x="22" y="22" width="260" height="180" rx="12"/>
+    <rect x="350" y="22" width="260" height="180" rx="12"/>
+    <rect x="678" y="22" width="260" height="180" rx="12" fill="#12322d" stroke="#37836c"/>
+  </g>
+  <!-- Pixel battery, hourglass and check mark. -->
+  <g fill="#ff937e">
+    <path fill-rule="evenodd" d="M124 54h52v8h6v16h-6v8h-52z M130 60v20h40V60z"/>
+    <path d="M134 64h6v12h-6z"/>
+  </g>
+  <path fill="#ffcf79" d="M460 46h40v6h-4v12h-6v6h-6v4h6v6h6v8h4v6h-40v-6h4v-8h6v-6h6v-4h-6v-6h-6V52h-4z"/>
+  <path fill="#1c222e" d="M470 52h20v6h-20zm6 26h8v4h6v6h-20v-6h6z"/>
+  <path fill="#7df2c2" d="M780 68h12v8h8v6h4v-8h8v-8h8v-8h8v-8h10v12h-8v8h-8v8h-8v8h-8v8h-12v-8h-8v-8h-6z"/>
+  <path fill="none" stroke="#b9c6dd" stroke-width="5" d="M296 112h38m-13-13 13 13-13 13m303-13h38m-13-13 13 13-13 13"/>
+  <g text-anchor="middle" font-family="Arial, sans-serif">
+    <g fill="#f7f8fa" font-weight="bold" font-size="28">
+      <text x="152" y="135">Fable</text>
+      <text x="480" y="135">Opus</text>
+      <text x="808" y="135">DeepSeek Flash</text>
+    </g>
+    <g font-size="22">
+      <text x="152" y="172" fill="#ff937e">Rate limit</text>
+      <text x="480" y="172" fill="#ffcf79">Overloaded</text>
+      <text x="808" y="172" fill="#7df2c2">Reply received</text>
+    </g>
+  </g>
+</svg>

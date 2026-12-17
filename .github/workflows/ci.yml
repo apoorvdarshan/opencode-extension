@@ -1,4 +1,4 @@
-name: Validate package
+name: Validate Image Gen
 
 on:
   workflow_dispatch:
@@ -9,6 +9,9 @@ permissions:
 jobs:
   test:
     runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: plugins/image-gen
     steps:
       - name: Check out repository
         uses: actions/checkout@v7

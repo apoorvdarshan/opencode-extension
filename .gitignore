@@ -3,6 +3,8 @@ node_modules/
 .DS_Store
 dist/
 
-# Local OpenCode development configuration and generated root-level images.
-/opencode.json
+# Local OpenCode development configuration and generated images.
+opencode.json
+opencode.jsonc
 /*.png
+/plugins/*/*.png

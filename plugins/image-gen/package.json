@@ -1,0 +1,65 @@
+{
+  "name": "@apoorvdarshan/opencode-image-gen",
+  "version": "0.2.0",
+  "description": "Generate and edit images in OpenCode V2 with ChatGPT (GPT Image), SuperGrok or xAI (Grok Imagine), and Gemini (Nano Banana).",
+  "author": "Marcio Costa Silva",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/apoorvdarshan/opencode-extension.git",
+    "directory": "plugins/image-gen"
+  },
+  "homepage": "https://github.com/apoorvdarshan/opencode-extension/tree/main/plugins/image-gen#readme",
+  "bugs": {
+    "url": "https://github.com/apoorvdarshan/opencode-extension/issues"
+  },
+  "keywords": [
+    "opencode",
+    "opencode-plugin",
+    "gpt-image-2.6-sunburst",
+    "image-generation",
+    "openai",
+    "chatgpt",
+    "codex",
+    "xai",
+    "grok",
+    "supergrok",
+    "grok-imagine",
+    "gemini",
+    "nano-banana",
+    "google"
+  ],
+  "license": "MIT",
+  "type": "module",
+  "exports": {
+    ".": "./index.ts"
+  },
+  "files": [
+    "index.ts",
+    "src",
+    "README.md",
+    "CONTRIBUTING.md",
+    "SECURITY.md",
+    "LICENSE"
+  ],
+  "scripts": {
+    "check": "bun run typecheck && bun test",
+    "typecheck": "tsc --noEmit",
+    "test": "bun test"
+  },
+  "dependencies": {
+    "sharp": "^0.35.5"
+  },
+  "devDependencies": {
+    "@opencode-ai/plugin": "0.0.0-beta-19151",
+    "@types/bun": "1.4.5",
+    "typescript": "7.0.2"
+  },
+  "packageManager": "bun@1.3.14",
+  "publishConfig": {
+    "access": "public",
+    "registry": "https://registry.npmjs.org/"
+  },
+  "engines": {
+    "bun": ">=1.2.0"
+  }
+}
