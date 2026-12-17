@@ -6,10 +6,10 @@ You can also use **SuperGrok** or an API key from OpenAI, xAI, or Google.
 
 ## Make your first image
 
-Install the [npm package](https://www.npmjs.com/package/@apoorvdarshan/opencode-image-gen) in your terminal:
+Install [OpenCode Extension](https://www.npmjs.com/package/@apoorvdarshan/opencode-extension) in your terminal:
 
 ```sh
-opencode plugin add @apoorvdarshan/opencode-image-gen
+opencode plugin add @apoorvdarshan/opencode-extension
 ```
 
 In OpenCode, run `/connect`, choose **OpenAI**, and sign in with **ChatGPT**. If you’re already signed in, skip this step. Start a chat with an OpenAI model and try these two prompts, one at a time:
@@ -40,16 +40,18 @@ Both files land in your working directory. If `night.png` already exists, the pl
 
 ## Can I use GPT Image while chatting with Claude?
 
-Yes. By default, the plugin follows your chat provider. For chats with Claude or another provider without an image tool, set `fallbackConnector` to `openai` in the plugin’s `options`.
+Yes. By default, the plugin follows your chat provider. For chats with Claude or another provider without an image tool, set `fallbackConnector` to `openai` in `options.imageGen`.
 
-To **always use GPT Image**, even in a Grok or Gemini chat, use the GitHub version. It adds `primaryConnector`, which npm 0.2.0 doesn’t have. Replace the existing plugin entry in your OpenCode config with this one:
+To **always use GPT Image**, even in a Grok or Gemini chat, configure `primaryConnector`. Keep any existing `fallbackChains` settings alongside `imageGen`.
 
 ```json
 {
-  "package": "github:apoorvdarshan/opencode-extension#main::path:plugins/image-gen",
+  "package": "@apoorvdarshan/opencode-extension",
   "options": {
-    "primaryConnector": "openai",
-    "fallbackConnector": "xai"
+    "imageGen": {
+      "primaryConnector": "openai",
+      "fallbackConnector": "xai"
+    }
   }
 }
 ```

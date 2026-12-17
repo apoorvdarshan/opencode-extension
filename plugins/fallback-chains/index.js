@@ -70,7 +70,6 @@
  *
  * Source: https://github.com/apoorvdarshan/opencode-extension/tree/main/plugins/fallback-chains (MIT)
  */
-import { Plugin } from "@opencode/plugin"
 import { randomUUID } from "node:crypto"
 import { appendFile, mkdir, readFile, rename, writeFile } from "node:fs/promises"
 import { homedir } from "node:os"
@@ -85,17 +84,17 @@ const LIMIT_ERROR =
   /rate.?limit|too many requests|quota|usage.?limit|limit (?:reached|exceeded|hit)|exceeded (?:your|the)|billing|credit balance|insufficient.?(?:credit|fund|balance|quota)|payment.?required|spend(?:ing)?.?(?:cap|limit)|overload|capacity|unavailable|server.?error|internal.?error|bad gateway|gateway time-?out/i
 const SIGN_IN_ERROR = /invalid.?(?:api.?)?key|unauthori[sz]ed|authentication|sign.?in|log.?in|not logged in/i
 
-export default Plugin.define({
+export default {
   id: "model-fallback",
-  async setup(ctx) {
-    const chains = parseChains(ctx.options?.chains)
+  async setup(ctx, options = ctx.options) {
+    const chains = parseChains(options?.chains)
     if (chains.size === 0) {
       console.error("model-fallback: no valid chains in options.chains; the plugin is idle")
       return
     }
-    const logPath = resolveLogPath(ctx.options?.log)
+    const logPath = resolveLogPath(options?.log)
     const sessions = new Map()
-    const smart = ctx.options?.codexBarUsage === true
+    const smart = options?.codexBarUsage === true
     let pending = Promise.resolve()
 
     await ctx.session.hook("retry", async (event) => {
@@ -187,7 +186,7 @@ export default Plugin.define({
       }
     }
   },
-})
+}
 
 const MINUTE = 60_000
 const SUBSCRIPTIONS = new Map([["claude-agent", "claude"], ["openai", "codex"]])

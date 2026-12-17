@@ -1,63 +1,70 @@
 # OpenCode Extension
 
-Generate images from a chat or keep working when a model hits a limit. Each plugin runs independently in [OpenCode V2](https://opencode.ai/docs/plugins).
+Generate and edit images in a chat, and keep working when a model hits a limit. One [OpenCode V2](https://opencode.ai/docs/plugins) package includes both features.
 
-| Plugin | What it does | Quick start |
+```sh
+opencode plugin add @apoorvdarshan/opencode-extension
+```
+
+Already using Image Gen or Fallback Chains? [Migrate your existing settings](#migration) before enabling the new package.
+
+| Feature | What it does | Default |
 | --- | --- | --- |
-| [**Image Gen**](plugins/image-gen) | Create and edit images with ChatGPT, Grok or Gemini. | [Connect an account](plugins/image-gen#make-your-first-image) |
-| [**Fallback Chains**](plugins/fallback-chains) | Retry a failed request on the next model you choose, in the same session. | [Choose your models](plugins/fallback-chains#set-up-your-first-chain) |
+| [**Image Gen**](#image-gen) | Create and edit images with ChatGPT, Grok or Gemini. | On |
+| [**Fallback Chains**](#fallback-chains) | Retry a failed request on the next model you choose, in the same session. | Off until you configure a chain |
 
 ## Image Gen
 
-```sh
-opencode plugin add @apoorvdarshan/opencode-image-gen
-```
+Use `/connect` to sign in to an [eligible image provider](https://github.com/apoorvdarshan/opencode-extension/tree/main/plugins/image-gen#which-account-pays-for-the-image). Try “Draw a lighthouse at sunset and save it as sunset.png.” Then ask “Edit sunset.png to show the same scene at night.”
 
-Use `/connect` to sign in to an [eligible image provider](plugins/image-gen#which-account-pays-for-the-image). Try “Draw a lighthouse at sunset and save it as sunset.png.” Then ask “Edit sunset.png to show the same scene at night.”
+![Illustration of the two prompts, from sunset to a moonlit lighthouse](https://raw.githubusercontent.com/apoorvdarshan/opencode-extension/main/plugins/image-gen/docs/lighthouse.svg)
 
-![Illustration of the two prompts, from sunset to a moonlit lighthouse](plugins/image-gen/docs/lighthouse.svg)
-
-Edits send your reference image to the provider and save the result as a separate file. [Image settings and troubleshooting →](plugins/image-gen/docs/reference.md)
+Edits send your reference image to the provider and save the result as a separate file. [Image settings and troubleshooting →](https://github.com/apoorvdarshan/opencode-extension/blob/main/plugins/image-gen/docs/reference.md)
 
 ## Fallback Chains
 
-Run `opencode models` and pick the models you want to try in order. Append an entry like this to the `plugins` array in your OpenCode config, replacing the example IDs with your own:
+Run `opencode models` and pick the models you want to try in order. Replace the installed package’s entry in the `plugins` array with this object, using your own model IDs:
 
 ```json
 {
-  "package": "@apoorvdarshan/opencode-fallback-chains",
+  "package": "@apoorvdarshan/opencode-extension",
   "options": {
-    "chains": {
-      "claude-agent": ["claude-agent/fable", "claude-agent/opus", "opencode-go/deepseek-*-flash#max"]
+    "imageGen": { "enabled": true, "primaryConnector": "openai" },
+    "fallbackChains": {
+      "enabled": true,
+      "chains": {
+        "claude-agent": ["claude-agent/fable", "claude-agent/opus", "opencode-go/deepseek-*-flash#max"]
+      }
     }
   }
 }
 ```
 
-![Example: Fable hits a limit, Opus is overloaded, and DeepSeek Flash answers](plugins/fallback-chains/docs/chain.svg)
+![Example: Fable hits a limit, Opus is overloaded, and DeepSeek Flash answers](https://raw.githubusercontent.com/apoorvdarshan/opencode-extension/main/plugins/fallback-chains/docs/chain.svg)
 
-The session stays on the model that took over. **Cross-provider retries send your request and context to the next provider.** Use a single provider to keep requests with one service. [Chain settings and error handling →](plugins/fallback-chains/docs/reference.md)
+The session stays on the model that took over. **Cross-provider retries send your request and context to the next provider.** Use a single provider to keep requests with one service. [Chain settings and error handling →](https://github.com/apoorvdarshan/opencode-extension/blob/main/plugins/fallback-chains/docs/reference.md)
 
-## Existing installations
+## Migration
 
-Both npm names and plugin settings are unchanged. If you installed from GitHub, keep your options and use the corresponding `package` value:
+Replace the old npm, GitHub or local entries with **one** `@apoorvdarshan/opencode-extension` entry as shown above. Loading both versions can register duplicate tools or retries.
 
-```text
-github:apoorvdarshan/opencode-extension#main::path:plugins/image-gen
-github:apoorvdarshan/opencode-extension#main::path:plugins/fallback-chains
-```
+1. Move the `options` from `@apoorvdarshan/opencode-image-gen` into `options.imageGen`. For fallback alone, use `"imageGen": { "enabled": false }`.
+2. Move the `options` from `@apoorvdarshan/opencode-fallback-chains` into `options.fallbackChains`, keeping `chains`, `log` and `codexBarUsage` together. For images alone, omit `fallbackChains`.
+3. Run `opencode plugin list` and check for `opencode-extension`. Set `enabled` to `false` inside either feature to pause it without losing settings.
 
-These entries follow `main`. The repository root still loads Image Gen for older Git installs. The [original Fallback Chains releases](https://github.com/apoorvdarshan/opencode-fallback-chains/releases) remain available in the archive.
+The original packages remain available for existing installations. Future releases ship under the unified name. Older Image Gen Git installs at the repository root still accept flat image options.
 
 ## Development
 
-Each folder under `plugins/` contains one package with its own configuration, tests and version. Run checks from the repository root:
+Run checks from the repository root:
 
 ```sh
-(cd plugins/image-gen && bun install --frozen-lockfile && bun run check)
-(cd plugins/fallback-chains && node --test test/unit.test.mjs && ./test/e2e.sh)
+bun install --frozen-lockfile
+bun install --cwd plugins/image-gen --frozen-lockfile
+bun run test
+bun run test:e2e
 ```
 
-The fallback integration test uses an isolated OpenCode CLI and a local mock provider. See the [Image Gen development guide](plugins/image-gen/CONTRIBUTING.md) and the release guides for [Image Gen](plugins/image-gen/docs/releasing.md) and [Fallback Chains](plugins/fallback-chains/docs/releasing.md).
+The fallback integration test uses an isolated OpenCode CLI and a local mock provider. The [release check](https://github.com/apoorvdarshan/opencode-extension/blob/main/docs/releasing.md) runs it against the packed extension.
 
 [MIT license](LICENSE) · [Security](SECURITY.md) · [Image Gen credits](plugins/image-gen#about) · [Fallback Chains credits](plugins/fallback-chains#readme)

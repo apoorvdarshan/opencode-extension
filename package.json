@@ -1,18 +1,38 @@
 {
-  "name": "opencode-extension",
-  "version": "0.0.0",
-  "private": true,
-  "description": "Compatibility entry point for existing Image Gen installs from the Git repository root.",
+  "name": "@apoorvdarshan/opencode-extension",
+  "version": "1.0.0",
+  "description": "Generate and edit images with ChatGPT, Grok or Gemini and configure automatic model fallback in OpenCode V2.",
+  "author": "Apoorv Darshan",
+  "license": "MIT",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/apoorvdarshan/opencode-extension.git"
+  },
+  "homepage": "https://github.com/apoorvdarshan/opencode-extension#readme",
+  "bugs": "https://github.com/apoorvdarshan/opencode-extension/issues",
+  "keywords": ["opencode", "opencode-plugin", "model-fallback", "image-generation", "image-editing", "chatgpt", "grok", "gemini"],
   "type": "module",
   "exports": {
-    ".": "./plugins/image-gen/index.ts"
+    ".": "./index.js"
   },
   "files": [
+    "index.js",
+    "SECURITY.md",
     "plugins/image-gen/index.ts",
     "plugins/image-gen/src",
-    "plugins/image-gen/LICENSE"
+    "plugins/image-gen/LICENSE",
+    "plugins/fallback-chains/index.js",
+    "plugins/fallback-chains/LICENSE"
   ],
   "dependencies": {
     "sharp": "^0.35.5"
+  },
+  "scripts": {
+    "test": "bun test ./test && cd plugins/image-gen && bun run check && cd ../fallback-chains && node --test test/unit.test.mjs",
+    "test:e2e": "plugins/fallback-chains/test/e2e.sh"
+  },
+  "publishConfig": {
+    "access": "public",
+    "registry": "https://registry.npmjs.org/"
   }
 }

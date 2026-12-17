@@ -4,7 +4,7 @@
 
 ## Separate chains for separate accounts
 
-A Claude subscription (`claude-agent`) and an Anthropic API account (`anthropic`) have separate limits. To keep each account’s retries on that account, use these `options` in the plugin entry:
+A Claude subscription (`claude-agent`) and an Anthropic API account (`anthropic`) have separate limits. To keep each account’s retries on that account, set `options.fallbackChains` to:
 
 ```json
 {
@@ -60,7 +60,7 @@ A switch produces a line like this:
 2026-12-10T15:41:48.054Z switch session=ses_... agent=build from=claude-agent/fable#max to=claude-agent/opus status=429 type=provider.rate-limit message="Rate limit exceeded"
 ```
 
-By default the file is `~/.local/share/opencode/log/model-fallback.log`, or `$XDG_DATA_HOME/opencode/log/model-fallback.log` if set. Put `log` alongside `chains` in `options` to choose a different path. Set `"log": false` to disable the file. The server still writes to standard error.
+By default the file is `~/.local/share/opencode/log/model-fallback.log`, or `$XDG_DATA_HOME/opencode/log/model-fallback.log` if set. Put `log` alongside `chains` in `options.fallbackChains` to choose a different path. Set `"log": false` to disable the file. The server still writes to standard error.
 
 The plugin logs provider error messages, which can contain sensitive details. Review them before sharing. If no valid chains load, the plugin stays idle and prints a warning to standard error.
 

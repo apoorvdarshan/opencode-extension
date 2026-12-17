@@ -1,5 +1,6 @@
 {
   "name": "@apoorvdarshan/opencode-image-gen",
+  "private": true,
   "version": "0.2.0",
   "description": "Generate and edit images in OpenCode V2 with ChatGPT (GPT Image), SuperGrok or xAI (Grok Imagine), and Gemini (Nano Banana).",
   "author": "Marcio Costa Silva",
@@ -55,10 +56,6 @@
     "typescript": "7.0.2"
   },
   "packageManager": "bun@1.3.14",
-  "publishConfig": {
-    "access": "public",
-    "registry": "https://registry.npmjs.org/"
-  },
   "engines": {
     "bun": ">=1.2.0"
   }

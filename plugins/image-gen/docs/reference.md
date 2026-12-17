@@ -10,8 +10,8 @@ Edit the existing entry in `plugins` in your global `~/.config/opencode/opencode
 {
   "plugins": [
     {
-      "package": "@apoorvdarshan/opencode-image-gen",
-      "options": { "fallbackConnector": "openai" }
+      "package": "@apoorvdarshan/opencode-extension",
+      "options": { "imageGen": { "fallbackConnector": "openai" } }
     }
   ]
 }
@@ -19,7 +19,7 @@ Edit the existing entry in `plugins` in your global `~/.config/opencode/opencode
 
 | Option | What it does |
 | --- | --- |
-| `primaryConnector` | Always start with `openai`, `xai`, or `google`, regardless of the chat model. Requires the GitHub version after npm 0.2.0. |
+| `primaryConnector` | Always start with `openai`, `xai`, or `google`, regardless of the chat model. |
 | `fallbackConnector` | Check this connection if the first is unavailable. Omit it or set it to `false` to disable fallback. |
 | `openaiModel`, `xaiModel`, `googleModel` | Pin a provider’s image model for both generation and editing. Use an exact ID from `list_image_models`. |
 | `openaiDispatcherModel` | Pin the Codex chat model that calls the image tool for ChatGPT OAuth. Usually best left unset. |
@@ -30,9 +30,9 @@ OpenCode shows the settings for the selected provider. Credentials are checked a
 
 Starting with 0.2.0, `list_image_models` takes a `connector` and returns the default, selectable IDs, and their settings. You can list any connected provider. For an image request, choose a model from the active provider.
 
-Selection order: **one-time `model` → configured pin → automatic selection**. For example, add `"xaiModel": "grok-imagine-image-2.0"` to `options` to keep using that model. Delete the setting to return to automatic selection.
+Selection order: **one-time `model` → configured pin → automatic selection**. For example, add `"xaiModel": "grok-imagine-image-2.0"` to `options.imageGen` to keep using that model. Delete the setting to return to automatic selection.
 
-- Automatic selection compares numeric versions within supported stable families. On the GitHub version, ties favor variants such as Sunburst or Pro. This is a naming heuristic, not a quality benchmark.
+- Automatic selection compares numeric versions within supported stable families. Ties favor variants such as Sunburst or Pro. This is a naming heuristic, not a quality benchmark.
 - The plugin filters entries marked hidden, retired, or deprecated. Editing skips models that report zero reference inputs. Pins still undergo catalog checks.
 - Catalogs are fetched for listing or image requests and cached for an hour per credential or account. Ordinary chat doesn’t fetch a catalog. A new model family or request format may require a plugin update.
 - Check `reported` to see which settings came from the provider. Other values are plugin defaults. The next chat turn uses cached choices; the selected model’s limits are checked before upload.

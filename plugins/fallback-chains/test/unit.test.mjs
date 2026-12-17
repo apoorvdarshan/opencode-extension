@@ -4,23 +4,11 @@
 //
 //   node --test test/unit.test.mjs     (from the plugin's folder)
 import assert from "node:assert/strict"
-import { cp, mkdir, mkdtemp, readFile, writeFile } from "node:fs/promises"
+import { mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promises"
 import { tmpdir } from "node:os"
 import { join } from "node:path"
 import { test } from "node:test"
-import { pathToFileURL } from "node:url"
-
-// The plugin imports @opencode/plugin, which only OpenCode provides. Copy the
-// plugin into a sandbox that has a stub whose define() returns its argument.
-const sandbox = await mkdtemp(join(tmpdir(), "model-fallback-unit-"))
-await mkdir(join(sandbox, "node_modules", "@opencode", "plugin"), { recursive: true })
-await writeFile(
-  join(sandbox, "node_modules", "@opencode", "plugin", "package.json"),
-  '{"name":"@opencode/plugin","version":"0.0.0-stub","type":"module","exports":"./index.js"}\n',
-)
-await writeFile(join(sandbox, "node_modules", "@opencode", "plugin", "index.js"), "export const Plugin = { define: (plugin) => plugin }\n")
-await cp(new URL("../index.js", import.meta.url), join(sandbox, "index.js"))
-const { default: plugin } = await import(pathToFileURL(join(sandbox, "index.js")).href)
+import plugin from "../index.js"
 
 console.error = () => {} // the plugin reports every switch on stderr
 
@@ -211,7 +199,8 @@ test("cross-provider retries keep the original order even with different model I
 })
 
 test("subscription limits survive reload and respect family, account and reset boundaries", async (t) => {
-  const home = await mkdtemp(join(sandbox, "usage-"))
+  const home = await mkdtemp(join(tmpdir(), "model-fallback-usage-"))
+  t.after(() => rm(home, { recursive: true, force: true }))
   const old = { HOME: process.env.HOME, XDG_DATA_HOME: process.env.XDG_DATA_HOME }
   t.after(() => {
     for (const [key, value] of Object.entries(old)) {

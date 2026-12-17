@@ -1,5 +1,6 @@
 {
   "name": "@apoorvdarshan/opencode-fallback-chains",
+  "private": true,
   "version": "0.2.0",
   "description": "OpenCode V2 plugin that moves a session down a per-provider chain of fallback models when its model hits a limit or is unavailable.",
   "type": "module",
@@ -34,12 +35,5 @@
   "homepage": "https://github.com/apoorvdarshan/opencode-extension/tree/main/plugins/fallback-chains#readme",
   "bugs": {
     "url": "https://github.com/apoorvdarshan/opencode-extension/issues"
-  },
-  "peerDependencies": {
-    "@opencode/plugin": ">=2.0.0"
-  },
-  "publishConfig": {
-    "access": "public",
-    "registry": "https://registry.npmjs.org/"
   }
 }

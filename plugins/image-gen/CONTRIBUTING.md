@@ -17,7 +17,7 @@ bun run check
 npm pack --dry-run
 ```
 
-For local OpenCode testing, copy `opencode.example.jsonc` to `opencode.json`, replace the package path, and restart OpenCode. Do not commit local configuration, credentials, generated images, or OAuth tokens.
+For local OpenCode testing, use the example configuration with the absolute path to the repository root as `package`. Install dependencies at the root first. Do not commit local configuration, credentials, generated images, or OAuth tokens.
 
 Keep changes focused and include tests for behavior changes. Any live-credential testing must remain optional; automated tests must use mocks.
 

@@ -30,9 +30,14 @@ CONFIG="$ROOT/config/opencode"
 FALLBACK_LOG="$ROOT/data/opencode/log/model-fallback.log"
 export MOCK_PORT="$PORT" MOCK_LOG="$ROOT/requests.log"
 
-mkdir -p "$CONFIG/server-plugins/model-fallback" "$ROOT"/{data,state,cache,work}
-cp "$HERE/../index.js" "$CONFIG/server-plugins/model-fallback/index.js"
-[ -f "$HERE/../package.json" ] && cp "$HERE/../package.json" "$CONFIG/server-plugins/model-fallback/package.json"
+mkdir -p "$CONFIG" "$ROOT"/{data,state,cache,work}
+# Release checks point this at the installed tarball. Standalone checks still
+# exercise the original local plugin, without requiring image dependencies.
+if [ -n "${EXTENSION_DIR:-}" ]; then
+  PLUGIN="$(cd "$EXTENSION_DIR" && pwd)" || exit 1
+else
+  PLUGIN="$(cd "$HERE/.." && pwd)"
+fi
 
 node "$HERE/mock-server.mjs" > "$ROOT/mock.out" 2>&1 &
 MOCK_PID=$!
@@ -60,7 +65,11 @@ write_config() { # $1 = chain as a JSON list
       }
     }
   },
-  "plugins": [{ "package": "./server-plugins/model-fallback", "options": { "chains": { "mock": $1 } } }]
+  "plugins": [$(node -e '
+    const options = { chains: { mock: JSON.parse(process.argv[2]) } }
+    console.log(JSON.stringify({package: process.argv[1], options: process.env.EXTENSION_DIR
+      ? { imageGen: { enabled: true }, fallbackChains: options } : options}))
+  ' "$PLUGIN" "$1")]
 }
 JSON
 }

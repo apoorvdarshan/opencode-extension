@@ -9,7 +9,7 @@ In this example, if Opus answers, the chain stops there. If Opus is overloaded t
 ## Set up your first chain
 
 1. Run `opencode models` to see the model IDs available to you.
-2. Add the [npm plugin](https://www.npmjs.com/package/@apoorvdarshan/opencode-fallback-chains) to `~/.config/opencode/opencode.json`. If you already have a `plugins` list, append just the object inside it.
+2. Use the [OpenCode Extension package](https://www.npmjs.com/package/@apoorvdarshan/opencode-extension) in `~/.config/opencode/opencode.json`. If it is already installed, add `fallbackChains` to its options. The example below disables image tools.
 3. Replace the example entries with models you use, in the order you want to try them.
 
 ```json
@@ -17,14 +17,17 @@ In this example, if Opus answers, the chain stops there. If Opus is overloaded t
   "$schema": "https://opencode.ai/config.json",
   "plugins": [
     {
-      "package": "@apoorvdarshan/opencode-fallback-chains",
+      "package": "@apoorvdarshan/opencode-extension",
       "options": {
-        "chains": {
-          "claude-agent": [
-            "claude-agent/fable",
-            "claude-agent/opus",
-            "opencode-go/deepseek-*-flash#max"
-          ]
+        "imageGen": { "enabled": false },
+        "fallbackChains": {
+          "chains": {
+            "claude-agent": [
+              "claude-agent/fable",
+              "claude-agent/opus",
+              "opencode-go/deepseek-*-flash#max"
+            ]
+          }
         }
       }
     }
@@ -32,7 +35,7 @@ In this example, if Opus answers, the chain stops there. If Opus is overloaded t
 }
 ```
 
-Save the file. OpenCode V2 loads the plugin automatically. Run `opencode plugin list` and look for `model-fallback`.
+Save the file. OpenCode V2 loads the plugin automatically. Run `opencode plugin list` and look for `opencode-extension`.
 
 The key `claude-agent` tells the plugin **which provider this list applies to**. If you’re already on Opus, the next stop is DeepSeek Flash. If you’re on Sonnet, which isn’t listed, the plugin starts at Fable.
 
@@ -64,6 +67,6 @@ tail -n 10 ~/.local/share/opencode/log/model-fallback.log
 
 </details>
 
-[Multiple providers, wildcards, and effort levels](docs/reference.md) · [npm](https://www.npmjs.com/package/@apoorvdarshan/opencode-fallback-chains) · [MIT license](LICENSE)
+[Multiple providers, wildcards, and effort levels](docs/reference.md) · [npm](https://www.npmjs.com/package/@apoorvdarshan/opencode-extension) · [MIT license](LICENSE)
 
 The retry approach and parts of the entry parser come from [vimtor’s opencode-fallback-model](https://github.com/vimtor/opencode-plugins/tree/main/packages/opencode-fallback-model).

@@ -8,8 +8,8 @@ import { prepareImageTools } from "./tool-context.ts"
 // Keep SDK imports type-only: the host supplies its own Effect runtime.
 export default {
   id: "opencode-image-gen",
-  async setup(ctx) {
-    const config = parsePluginConfig(ctx.options)
+  async setup(ctx, options = ctx.options) {
+    const config = parsePluginConfig(options)
     await ctx.tool.transform((tools) => {
       tools.add({
         name: "generate_image",

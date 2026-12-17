@@ -1,4 +1,4 @@
-// Manual release from a clean, pushed main. See each plugin's docs/releasing.md.
+// Manual release from a clean, pushed main. See docs/releasing.md.
 import { execFileSync } from "node:child_process"
 import { createHash } from "node:crypto"
 import { mkdtempSync, readFileSync, rmSync } from "node:fs"
@@ -7,18 +7,11 @@ import { join } from "node:path"
 import { fileURLToPath } from "node:url"
 
 const repo = "apoorvdarshan/opencode-extension"
-const [plugin, version, action, confirmation, notesFile, ...extra] = process.argv.slice(2)
-const packages = {
-  "image-gen": { title: "Image Gen", entry: "index.ts" },
-  "fallback-chains": { title: "Fallback Chains", entry: "index.js" },
-}
-check(Object.hasOwn(packages, plugin), "Choose image-gen or fallback-chains")
-const { title, entry } = packages[plugin]
-const directory = `plugins/${plugin}`
-const name = `@apoorvdarshan/opencode-${plugin}`
+const [version, action, confirmation, notesFile, ...extra] = process.argv.slice(2)
+const name = `@${repo}`
 const registry = "https://registry.npmjs.org/"
 const spec = `${name}@${version}`
-const tag = `${plugin}-v${version}`
+const tag = `v${version}`
 const publish = action === "--publish"
 
 function check(ok, message) {
@@ -30,11 +23,18 @@ function output(cmd, ...args) {
 }
 
 function run(cmd, ...args) {
-  execFileSync(cmd, args, { stdio: "inherit" })
+  const env = { ...process.env }
+  if (cmd !== "npm" || args[0] !== "publish") {
+    delete env.NODE_AUTH_TOKEN
+    delete env.NPM_TOKEN
+    delete env.NPM_CONFIG_USERCONFIG
+  }
+  execFileSync(cmd, args, { stdio: "inherit", env })
 }
 
 async function registryInfo() {
   const response = await fetch(registry + name.replace("/", "%2f"), { cache: "no-store" })
+  if (response.status === 404 && version === "1.0.0") return { latest: "0.0.0" }
   check(response.ok, `Registry lookup failed: ${response.status}`)
   const data = await response.json()
   check(data.name === name && data.versions, "Unexpected registry response")
@@ -54,15 +54,14 @@ function release() {
 async function main() {
   check(/^(0|[1-9]\d*)\.(0|[1-9]\d*)\.(0|[1-9]\d*)$/.test(version) &&
     (action === undefined || (publish && confirmation === spec && notesFile && !extra.length)),
-    `Usage: node scripts/release.mjs ${plugin} X.Y.Z [--publish ${name}@X.Y.Z NOTES.md]`)
+    `Usage: node scripts/release.mjs X.Y.Z [--publish ${name}@X.Y.Z NOTES.md]`)
   const notes = publish && readFileSync(notesFile, "utf8").trim()
   if (publish) check(notes, "Release notes are required")
   const root = fileURLToPath(new URL("../", import.meta.url))
   process.chdir(root)
   const head = output("git", "rev-parse", "HEAD")
-  const manifest = JSON.parse(output("git", "show", `${head}:${directory}/package.json`))
+  const manifest = JSON.parse(output("git", "show", `${head}:package.json`))
   check(manifest.name === name && manifest.version === version &&
-    manifest.repository.directory === directory &&
     manifest.repository.url === `git+https://github.com/${repo}.git`, "Wrong package, repository or version")
   const tagRef = `refs/tags/${tag}`
   const tagged = remote(tagRef)
@@ -83,17 +82,13 @@ async function main() {
   const dir = mkdtempSync(join(tmpdir(), "release-"))
   try {
     const archive = join(dir, "source.tar")
-    run("git", "archive", "-o", archive, `${head}:${directory}`)
+    run("git", "archive", "-o", archive, head)
     run("tar", "-xf", archive, "-C", dir)
     rmSync(archive)
     process.chdir(dir)
-    if (plugin === "image-gen") {
-      run("bun", "install", "--frozen-lockfile")
-      run("bun", "run", "check")
-    } else {
-      run("node", "--test", "test/unit.test.mjs")
-      run("bash", "test/e2e.sh")
-    }
+    run("bun", "install", "--frozen-lockfile", "--ignore-scripts")
+    run("bun", "install", "--cwd", "plugins/image-gen", "--frozen-lockfile", "--ignore-scripts")
+    run("bun", "run", "test")
     // npm 12 keys results by package name; earlier releases returned an array.
     const packs = Object.values(JSON.parse(output("npm", "pack", "--json", "--ignore-scripts")))
     check(packs.length === 1, "Expected exactly one tarball")
@@ -104,7 +99,11 @@ async function main() {
     const integrity = "sha512-" + createHash("sha512").update(bytes).digest("base64")
     const digest = "sha256:" + createHash("sha256").update(bytes).digest("hex")
     check(pack.name === name && pack.version === version && pack.integrity === integrity &&
-      pack.files.some(f => f.path === entry), "Unexpected npm tarball")
+      ["index.js", "plugins/image-gen/src/index.ts", "plugins/fallback-chains/index.js"]
+        .every(path => pack.files.some(f => f.path === path)), "Unexpected npm tarball")
+    const consumer = join(dir, "consumer")
+    run("npm", "install", "--prefix", consumer, "--ignore-scripts", "--no-audit", "--no-fund", join(dir, file))
+    run("env", `EXTENSION_DIR=${join(consumer, "node_modules", name)}`, "bash", "plugins/fallback-chains/test/e2e.sh")
     console.log(`${file} ${digest}`)
     const asset = current?.assets.find(a => a.name === file)
     const npmArgs = ["publish", join(dir, file), "--ignore-scripts", "--registry", registry, "--access", "public", "--tag", "latest"]
@@ -128,7 +127,7 @@ async function main() {
     if (!tagged) run("gh", "api", `repos/${repo}/git/refs`, "-f", `ref=${tagRef}`, "-f", `sha=${head}`, "--silent")
     check(remote(tagRef) === head, "Tag verification failed")
     if (!current) run("gh", "release", "create", tag, "-R", repo, "--draft", "--verify-tag",
-      "--target", head, "--title", `OpenCode ${title} v${version}`, "--notes", notes)
+      "--target", head, "--title", `OpenCode Extension ${tag}`, "--notes", notes)
     if (!asset) run("gh", "release", "upload", tag, join(dir, file), "-R", repo)
     const verified = row => row?.assets.some(a => a.name === file && a.digest === digest)
     check(verified(release()), "GitHub asset verification failed")
