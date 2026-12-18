@@ -1,6 +1,6 @@
 import { afterEach, expect, test } from "bun:test"
 import sharp from "sharp"
-import type { Context } from "@opencode-ai/plugin/promise/plugin"
+import type { Context } from "@opencode/plugin/promise/plugin"
 import { resolveGoogleAuth } from "../src/auth.ts"
 import { parsePluginConfig } from "../src/config.ts"
 import { resolveConnector } from "../src/connectors.ts"

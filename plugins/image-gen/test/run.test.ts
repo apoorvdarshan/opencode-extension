@@ -1,6 +1,6 @@
 import { afterEach, expect, test } from "bun:test"
-import type { Context } from "@opencode-ai/plugin/promise/plugin"
-import type { ToolContext } from "@opencode-ai/plugin/promise/tool"
+import type { Context } from "@opencode/plugin/promise/plugin"
+import type { ToolContext } from "@opencode/plugin/promise/tool"
 import { mkdtemp, readFile } from "node:fs/promises"
 import { tmpdir } from "node:os"
 import path from "node:path"

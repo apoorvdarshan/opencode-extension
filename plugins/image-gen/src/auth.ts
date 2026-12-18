@@ -1,4 +1,4 @@
-import type { Context } from "@opencode-ai/plugin/promise/plugin"
+import type { Context } from "@opencode/plugin/promise/plugin"
 import { ConnectorUnavailableError } from "./errors.ts"
 import type { CodexAuth } from "./types.ts"
 

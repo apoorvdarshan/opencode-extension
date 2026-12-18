@@ -125,6 +125,8 @@ test("does not switch on sign-in errors or bad requests", async () => {
     { type: "provider.rate-limit", message: "rate limit", status: 401 },
     { type: "provider.invalid-request", message: "Unknown parameter: foo", status: 400 },
     { type: "provider.auth", message: "Claude Code is not logged in" },
+    { type: "provider.auth", message: "Sign-in unavailable", status: 503 },
+    { type: "provider.content-filter", message: "Content unavailable" },
     { type: "provider.invalid-request", message: "messages: text content blocks must be non-empty", status: 422 },
     { type: "unknown", message: "socket hang up" },
   ]) {
@@ -253,6 +255,35 @@ test("subscription limits survive reload and respect family, account and reset b
   assert.equal(await next(), "deepseek-v4.1-flash")
   Date.now.mock.mockImplementation(() => now + 73 * hour)
   assert.equal(await next(), "fable")
+
+  // OpenCode 2.6.4 supplies the rejected Claude window even if CodexBar is offline.
+  const start = Date.now()
+  const rejected = (rateLimitType, hours) => ({
+    type: "provider.quota", message: "Subscription limit reached",
+    response: { body: JSON.stringify({
+      status: "rejected", rateLimitType, resetsAt: Math.ceil((start + hours * hour) / 1000), detail: "unrelated data",
+    }) },
+  })
+  assert.equal(await next("claude-agent", "fable", rejected("five_hour", 2)), "gpt-6.2-sol")
+  assert.equal(await next(), "gpt-6.2-sol")
+  assert.equal(await next("anthropic"), "claude-opus-5-5")
+  const quota = await readFile(join(home, "opencode", "model-fallback", "quota.json"), "utf8")
+  assert.equal(quota.includes("unrelated data"), false)
+  Date.now.mock.mockImplementation(() => start + 3 * hour)
+  assert.equal(await next(), "fable")
+  await next("claude-agent", "opus", rejected("seven_day_opus", 60))
+  assert.equal(await next(), "fable")
+  assert.equal(await next("openai", "gpt-6.2-sol"), "deepseek-v4.1-flash")
+  await next("claude-agent", "fable", { type: "provider.quota", response: { body: "invalid" }, retryAfterMs: hour })
+  assert.equal(await next(), "gpt-6.2-sol")
+  Date.now.mock.mockImplementation(() => start + 5 * hour)
+  assert.equal(await next(), "fable")
+  await next("claude-agent", "fable", rejected("seven_day", 48))
+  Date.now.mock.mockImplementation(() => start + 40 * hour)
+  assert.equal(await next(), "gpt-6.2-sol")
+  Date.now.mock.mockImplementation(() => start + 49 * hour)
+  assert.equal(await next(), "fable")
+  assert.equal(await next("openai", "gpt-6.2-sol"), "deepseek-v4.1-flash")
 })
 
 test("two chains cannot bounce a session back and forth", async () => {

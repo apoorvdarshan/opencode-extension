@@ -1,6 +1,6 @@
 import { resolveConnector } from "./connectors.ts"
 import { CONNECTOR_IDS, parsePluginConfig, type ConnectorId } from "./config.ts"
-import type { Plugin } from "@opencode-ai/plugin/promise/plugin"
+import type { Plugin } from "@opencode/plugin/promise/plugin"
 import { flexibleInput, editImageInput, generateImageInput } from "./schema.ts"
 import { runImageTool } from "./run.ts"
 import { prepareImageTools } from "./tool-context.ts"

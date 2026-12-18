@@ -1,5 +1,5 @@
-import type { Context } from "@opencode-ai/plugin/promise/plugin"
-import type { SessionContext } from "@opencode-ai/plugin/promise/session"
+import type { Context } from "@opencode/plugin/promise/plugin"
+import type { SessionContext } from "@opencode/plugin/promise/session"
 import type { PluginConfig } from "./config.ts"
 import { resolveImageConnector } from "./connectors.ts"
 import { imageInputForConnector } from "./schema.ts"

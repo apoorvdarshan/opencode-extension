@@ -1,5 +1,5 @@
 import { expect, test } from "bun:test"
-import type { Context } from "@opencode-ai/plugin/promise/plugin"
+import type { Context } from "@opencode/plugin/promise/plugin"
 import { generateWithConnector } from "../src/connectors.ts"
 import type { ImageOptions } from "../src/types.ts"
 

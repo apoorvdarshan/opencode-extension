@@ -1,5 +1,5 @@
 import { expect, test } from "bun:test"
-import type { Context } from "@opencode-ai/plugin/promise/plugin"
+import type { Context } from "@opencode/plugin/promise/plugin"
 import sharp from "sharp"
 import { resolveGoogleAuth } from "../src/auth.ts"
 import { parsePluginConfig } from "../src/config.ts"

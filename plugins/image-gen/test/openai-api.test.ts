@@ -1,5 +1,5 @@
 import { expect, test } from "bun:test"
-import type { Context } from "@opencode-ai/plugin/promise/plugin"
+import type { Context } from "@opencode/plugin/promise/plugin"
 import { resolveOpenAIAuth } from "../src/auth.ts"
 import { resolveConnector } from "../src/connectors.ts"
 import { buildOpenAIApiRequest, generateWithOpenAIApi, parseOpenAIApiResponse } from "../src/openai-api.ts"

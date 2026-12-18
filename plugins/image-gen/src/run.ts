@@ -1,5 +1,5 @@
-import type { Context } from "@opencode-ai/plugin/promise/plugin"
-import type { Result, ToolContext } from "@opencode-ai/plugin/promise/tool"
+import type { Context } from "@opencode/plugin/promise/plugin"
+import type { Result, ToolContext } from "@opencode/plugin/promise/tool"
 import path from "node:path"
 import type { PluginConfig } from "./config.ts"
 import { resolveConnector } from "./connectors.ts"

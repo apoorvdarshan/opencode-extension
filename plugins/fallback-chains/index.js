@@ -233,9 +233,32 @@ function quotaScope(ref) {
   return `${ref.providerID}/${familyOf(ref) ?? ref.id}`
 }
 
-function resetTime(error) {
-  const value = error.resetsAt ?? error.resetAt
+// OpenCode 2.6.4 passes Claude Agent's rejected usage window as JSON.
+// Only a known shared window can rule out every Claude family.
+function claudeWindow(ref, error) {
+  if (ref.providerID !== "claude-agent" || error.type !== "provider.quota") return
+  const body = error.response?.body
+  if (typeof body !== "string" || body.length > 8192) return
+  let window
+  try {
+    window = JSON.parse(body)
+  } catch {
+    return // Older hosts can supply plain text.
+  }
+  if (window?.status !== "rejected" || typeof window.rateLimitType !== "string") return
+  const type = window.rateLimitType
+  const shared = type === "five_hour" || type === "seven_day"
+  const family = /^seven_day_(opus|sonnet|fable|haiku)$/.exec(type)?.[1]
+  return {
+    scope: shared ? ref.providerID : family ? `${ref.providerID}/${family}` : quotaScope(ref),
+    resetsAt: Number.isFinite(window.resetsAt) ? window.resetsAt : undefined,
+  }
+}
+
+function resetTime(error, window, now) {
+  const value = window?.resetsAt ?? error.resetsAt ?? error.resetAt
   if (typeof value === "number") return value < 1e12 ? value * 1000 : value
+  if (Number.isSafeInteger(error.retryAfterMs) && error.retryAfterMs > 0) return now + error.retryAfterMs
   // Claude Agent includes a second, absolute timestamp after the local date.
   const stamp = /resets at (\d{1,2}\/\d{1,2}\/\d{4}, \d{1,2}:\d{2}:\d{2} [AP]M GMT[+-]\d{1,2}:\d{2})/i.exec(error.message)?.[1]
   return Date.parse(value ?? stamp)
@@ -258,17 +281,25 @@ async function subscriptionLimits(ref, error, log) {
   // Save observed deadlines as well as denials so a temporarily missing
   // snapshot doesn't erase a known multi-day limit.
   const before = JSON.stringify([...saved])
-  for (const [key, until] of limits) saved.set(key, { until })
+  function confirm(key, until) {
+    const previous = saved.get(key)
+    if (!previous || previous.estimated || previous.until < until) saved.set(key, { until })
+  }
+  for (const [key, until] of limits) confirm(key, until)
+  if (SUBSCRIPTIONS.has(ref.providerID) && /quota|usage.limit|weekly limit|hit your .+ limit/i.test(`${error.type} ${error.message}`)) {
+    const window = claudeWindow(ref, error)
+    const scope = window?.scope ?? quotaScope(ref)
+    const reset = resetTime(error, window, now)
+    if (reset > now) {
+      confirm(scope, reset)
+    } else if (!Number.isFinite(reset) && !saved.has(scope) && !saved.has(ref.providerID)) {
+      saved.set(scope, { until: now + 24 * 60 * MINUTE, estimated: true })
+    }
+  }
   // A confirmed shared reset replaces a provisional 24-hour model hold.
   for (const [key, record] of saved) {
-    if (record.estimated && limits.has(key.split("/")[0])) saved.delete(key)
-  }
-  const scope = quotaScope(ref)
-  if (SUBSCRIPTIONS.has(ref.providerID) && !limits.has(ref.providerID) && !limits.has(scope)
-      && /quota|usage.limit|weekly limit|hit your .+ limit/i.test(`${error.type} ${error.message}`)) {
-    const reset = resetTime(error)
-    if (reset > now) saved.set(scope, { until: reset })
-    else if (!saved.has(scope)) saved.set(scope, { until: now + 24 * 60 * MINUTE, estimated: true })
+    const shared = saved.get(key.split("/")[0])
+    if (record.estimated && shared && !shared.estimated) saved.delete(key)
   }
   const after = JSON.stringify([...saved])
   if (before !== after) {
@@ -293,7 +324,7 @@ function failureDelay(error) {
 function shouldSwitch(error) {
   const status = typeof error?.status === "number" ? error.status : undefined
   const text = `${error?.type ?? ""} ${error?.message ?? ""}`
-  if (status === 401) return false
+  if (status === 401 || error?.type === "provider.auth" || error?.type === "provider.content-filter") return false
   if (status === 429 || status === 402 || (status !== undefined && status >= 500)) return true
   if (SIGN_IN_ERROR.test(text)) return false
   return LIMIT_ERROR.test(text)
