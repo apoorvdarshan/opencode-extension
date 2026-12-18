@@ -1,7 +1,7 @@
 {
   "name": "@apoorvdarshan/opencode-extension",
   "version": "1.0.0",
-  "description": "Generate and edit images with ChatGPT, Grok or Gemini and configure automatic model fallback in OpenCode V2.",
+  "description": "Keep thread titles current, generate and edit images, and switch models automatically when a provider hits a limit in OpenCode V2.",
   "author": "Apoorv Darshan",
   "license": "MIT",
   "repository": {
@@ -10,14 +10,16 @@
   },
   "homepage": "https://github.com/apoorvdarshan/opencode-extension#readme",
   "bugs": "https://github.com/apoorvdarshan/opencode-extension/issues",
-  "keywords": ["opencode", "opencode-plugin", "model-fallback", "image-generation", "image-editing", "chatgpt", "grok", "gemini"],
+  "keywords": ["opencode", "opencode-plugin", "auto-titles", "model-fallback", "image-generation", "image-editing", "chatgpt", "grok", "gemini"],
   "type": "module",
   "exports": {
-    ".": "./index.js"
+    ".": "./index.js",
+    "./gui-experimental": "./plugins/auto-titles/gui/plugin.toml"
   },
   "files": [
     "index.js",
     "SECURITY.md",
+    "plugins/auto-titles",
     "plugins/image-gen/index.ts",
     "plugins/image-gen/src",
     "plugins/image-gen/LICENSE",
