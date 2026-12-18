@@ -27,18 +27,22 @@ function excerpt(text) {
 export function conversation(session, messages) {
   const users = messages.filter(m => m.type === "user")
   const last = users.at(-1)
-  if (!last?.text) return
+  // Compaction can remove every user turn from the active window. For an
+  // explicit refresh, use a finished reply, never the summary or synthetic input.
+  const compacted = last ? undefined : messages.findLast(m => m.type === "compaction" && m.status === "completed")
+  if (!last?.text && !compacted) return
   const assistant = messages.findLast(m => m.type === "assistant")
-  const reply = assistant && messages.indexOf(assistant) > messages.indexOf(last)
-    ? assistant.content.filter(p => p.type === "text").map(p => p.text).join(" ")
+  const reply = assistant && messages.indexOf(assistant) > messages.indexOf(last ?? compacted)
+    ? excerpt(assistant.content.filter(p => p.type === "text").map(p => p.text).join(" ")).slice(0, 350)
     : ""
+  if (compacted && (!reply || assistant.finish !== "stop")) return
   return {
-    id: last.id,
+    id: last?.id ?? assistant.id,
     model: session.model ?? assistant?.model,
     title: session.title ?? "",
     previous: excerpt(users.at(-2)?.text ?? ""),
-    request: excerpt(last.text),
-    reply: excerpt(reply).slice(0, 350),
+    request: last ? excerpt(last.text) : undefined,
+    reply,
   }
 }
 

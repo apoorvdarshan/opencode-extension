@@ -192,6 +192,45 @@ test("refresh reports safe failure categories and preserves the existing title u
   expect(await refresh()).toEqual({ status: "enabled", title: "Build a chess game" })
 })
 
+test("regenerate and bulk refresh can use a visible reply after compaction without waking on synthetic input", async () => {
+  for (const action of ["regenerate", "refresh", "enable"]) {
+    const f = await fixture()
+    f.messages.push(
+      { type: "compaction", status: "completed", summary: "private summary" },
+      { type: "synthetic", text: "private automation" },
+      { type: "assistant", id: "a1", finish: "stop", content: [
+        { type: "reasoning", text: "private reasoning" },
+        { type: "tool", text: "private output" },
+        { type: "text", text: "The chess game is ready. ```private code```" },
+      ] },
+    )
+    if (action === "regenerate") await f.regenerate()
+    else expect((await f.controls().change({ ...await f.preview(), action })).status).toBe("enabled")
+    expect((await f.preview()).mode).toBe("auto")
+    if (action !== "enable") {
+      expect(f.calls[0].prompt).toContain("The chess game is ready.")
+      expect(f.calls[0].prompt).not.toContain("private")
+    }
+    f.messages.push({ type: "assistant", id: "a2", finish: "stop", content: [{ type: "text", text: "New scheduled run" }] })
+    await f.emit("session.execution.succeeded")
+    expect(f.calls).toHaveLength(action === "enable" ? 0 : 1)
+    f.answer = () => "Review the travel itinerary"
+    await f.turn("Review the travel itinerary")
+    expect(f.thread.title).toBe("Review the travel itinerary")
+  }
+})
+
+test("a summary and tool calls alone are insufficient for regeneration", async () => {
+  const f = await fixture()
+  f.messages.push(
+    { type: "compaction", status: "completed", summary: "private" },
+    { type: "assistant", id: "a1", finish: "tool-calls", content: [{ type: "text", text: "Checking" }] },
+  )
+  await f.regenerate()
+  expect(f.calls).toHaveLength(0)
+  expect((await f.preview()).mode).toBe("unknown")
+})
+
 test("ignore child, archived, busy and out-of-folder threads", async () => {
   const f = await fixture()
   await f.turn("Build a chess game")

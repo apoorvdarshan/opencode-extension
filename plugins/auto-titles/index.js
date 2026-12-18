@@ -55,7 +55,7 @@ export async function setup(ctx, options) {
   async function generate(session, context, mode, fallbackModel) {
     const model = parseModel(await modelName()) ?? context.model ?? fallbackModel
     if (signal.aborted) return { status: "skipped" }
-    if (!context.request) return { status: "skipped", reason: "empty" }
+    if (context.request === "") return { status: "skipped", reason: "empty" }
     if (!model) return { status: "failed", reason: "model" }
     const request = AbortSignal.any([signal, AbortSignal.timeout(60_000)])
     let title
@@ -101,7 +101,7 @@ export async function setup(ctx, options) {
     const session = await get(sessionID)
     if (!eligible(session) || busy(session) || session.outcome !== "succeeded" || !active(session, state)) return
     const context = conversation(session, await ctx.session.context({ sessionID }))
-    if (!context || state.last === context.id) return
+    if (!context?.request || state.last === context.id) return
     await save(sessionID, { ...state, last: context.id })
     if (!likelyShift(context)) return
     const { title } = await generate(session, context, "automatic")
