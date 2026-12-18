@@ -12,11 +12,11 @@ Already using Image Gen or Fallback Chains? [Migrate your existing settings](#mi
 | --- | --- | --- |
 | [**Image Gen**](#image-gen) | Create and edit images with ChatGPT, Grok or Gemini. | On |
 | [**Fallback Chains**](#fallback-chains) | Retry a failed request on the next model you choose, in the same session. | Off until you configure a chain |
-| [**Auto Titles**](#auto-titles) | Rename a thread when its main goal changes. | On for new threads on `main` |
+| [**Auto Titles**](#auto-titles) | Rename a thread when its main goal changes. | On for new threads |
 
 ## Auto Titles
 
-**Available from source on `main`.** The published `1.0.0` package includes Image Gen and Fallback Chains. To try Auto Titles before the next release, clone this repository, run `bun install --frozen-lockfile` in its root and use the absolute directory as your existing plugin entry’s `package` value.
+**New in v1.1.0.** Already using the unified npm package? Run `opencode plugin update @apoorvdarshan/opencode-extension`. Existing threads keep their titles.
 
 When “Build a chess game” turns into “Draft the privacy policy,” the title can follow. After a successful reply, a local check looks for a change in the user’s request. Only likely changes go to the model, which can keep the current title. Short confirmations and idle threads need no extra model calls. The local check can miss subtle changes.
 
@@ -77,7 +77,7 @@ Replace the old npm, GitHub or local entries with **one** `@apoorvdarshan/openco
 
 1. Move the `options` from `@apoorvdarshan/opencode-image-gen` into `options.imageGen`. To turn off images, use `"imageGen": { "enabled": false }`.
 2. Move the `options` from `@apoorvdarshan/opencode-fallback-chains` into `options.fallbackChains`, keeping `chains`, `log` and `codexBarUsage` together. For images alone, omit `fallbackChains`.
-3. Run `opencode plugin list` and check for `opencode-extension`. Set `enabled` to `false` inside any feature to pause it without losing settings. On `main`, also disable `autoTitles` if you want only the original feature.
+3. Run `opencode plugin list` and check for `opencode-extension`. Set `enabled` to `false` inside any feature to pause it without losing settings. Also disable `autoTitles` if you want only the original feature.
 
 The original packages remain available for existing installations. Future releases ship under the unified name. Older Image Gen Git installs at the repository root still accept flat image options.
 
