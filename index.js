@@ -14,7 +14,6 @@ export default {
     // Older Git installs at the repository root used flat Image Gen options.
     const image = options.imageGen === undefined ? options : featureOptions("imageGen", options.imageGen)
     const fallback = featureOptions("fallbackChains", options.fallbackChains)
-    const titles = featureOptions("autoTitles", options.autoTitles)
     if (image.enabled !== false) {
       const { default: plugin } = await import("./plugins/image-gen/index.ts")
       await plugin.setup(ctx, image)
@@ -22,10 +21,6 @@ export default {
     if (fallback.enabled !== false && (fallback.chains !== undefined || fallback.enabled)) {
       const { default: plugin } = await import("./plugins/fallback-chains/index.js")
       await plugin.setup(ctx, fallback)
-    }
-    if (titles.enabled !== false) {
-      const { setup } = await import("./plugins/auto-titles/index.js")
-      return setup(ctx, titles)
     }
   },
 }
