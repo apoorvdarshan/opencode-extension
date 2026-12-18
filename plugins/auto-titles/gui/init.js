@@ -1,17 +1,37 @@
 const plugin = require("@opencode/plugin")
 const ui = require("@opencode/ui")
 
+const failures = {
+  weekly: "Weekly limit reached",
+  quota: "Provider quota exhausted",
+  rate: "Too many requests",
+  auth: "Check provider sign-in",
+  busy: "Provider temporarily busy",
+  timeout: "Request timed out",
+  model: "Title model unavailable",
+  invalid: "Model returned no usable title",
+  provider: "Title model request failed",
+  connection: "Couldn’t confirm the result. Reopen to check.",
+}
+
+function timestamp(updated) {
+  const date = new Date(updated)
+  const pad = n => String(n).padStart(2, "0")
+  return `${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(date.getDate())} · ${pad(date.getHours())}:${pad(date.getMinutes())}`
+}
+
 module.exports = plugin.defineWindow(ctx => {
   const server = ctx.GetService("Server")
   const dialog = ctx.GetService("Dialog")
   const tabs = ctx.GetService("Tabs")
   const models = ctx.GetService("Models")
   const changed = ctx.CreateSignal()
-  const pageSize = 7
+  const pageSize = 5
   let page = 0
   let rows = []
   let scope
   let progress = ""
+  let notice = ""
   let stop = false
   let running = false
   let model = "session"
@@ -85,6 +105,7 @@ module.exports = plugin.defineWindow(ctx => {
     if (!rows.length) return dialog.AlertAsync({ title: "No older threads to refresh in this folder" })
     page = 0
     progress = ""
+    notice = ""
     dialog.Open("refresh")
   })
 
@@ -92,6 +113,7 @@ module.exports = plugin.defineWindow(ctx => {
     if (running || !selected.length) return
     running = true
     stop = false
+    notice = ""
     let enabled = 0
     let attempted = 0
     let failed = 0
@@ -99,19 +121,41 @@ module.exports = plugin.defineWindow(ctx => {
       for (const row of selected) {
         if (stop || !dialog.IsOpen("refresh")) break
         progress = `Refreshing ${++attempted} of ${selected.length}…`
+        row.detail = "Refreshing…"
+        row.failed = false
         changed.Fire()
+        let result
         try {
-          if ((await change(row, "refresh")).status === "enabled") {
-            row.done = true
-            row.selected = false
-            enabled++
-          }
+          result = await change(row, "refresh")
         } catch {
+          result = { status: "failed", reason: "connection" }
+        }
+        if (result.status === "enabled") {
+          row.done = true
+          row.title = result.title || row.title
+          row.detail = "Auto-rename enabled"
+          row.selected = false
+          enabled++
+        } else if (result.status === "skipped") {
+          row.detail = result.reason === "empty" ? "Skipped · No message text" : "Skipped · Thread changed or busy"
+          row.selected = false
+          row.done = true
+        } else {
+          row.failed = true
+          row.detail = failures[result.reason] || failures.provider
           failed++
+          const quota = ["weekly", "quota", "rate"].includes(result.reason)
+          if (quota) {
+            notice = `${row.detail}. Retry later or choose another title model.`
+            // A pinned model applies to every row. Session models can differ.
+            if (model !== "session") break
+          } else if (!notice) notice = row.detail
         }
       }
     } finally {
       progress = `${enabled} enabled · ${attempted - enabled - failed} skipped · ${failed} failed · ${selected.length - attempted} remaining`
+      const firstFailure = rows.findIndex(row => row.failed && row.selected)
+      if (firstFailure >= 0) page = Math.floor(firstFailure / pageSize)
       running = false
       changed.Fire()
     }
@@ -125,33 +169,60 @@ module.exports = plugin.defineWindow(ctx => {
       /** @param {ButtonVariant} [variant] */
       const button = (text, onPress, disabled = false, variant = "neutral") =>
         ui.button({ text, variant, disabled, size: "small", onPress: view.Handler(onPress) })
-      const go = delta => { page += delta; changed.Fire() }
+      const go = delta => { page = Math.max(0, Math.min(count - 1, page + delta)); changed.Fire() }
+      const available = rows.filter(row => !row.done).length
       const select = value => {
         for (const row of rows) row.selected = !row.done && value
         changed.Fire()
       }
-      return ui.col({ pad: 16, gap: 12, w: "full" }, [
-        ui.text(scope.directory, { color: "text-weak", size: 12 }),
-        ui.text("These titles may be handwritten. Refresh replaces the selected titles once and enables future updates when the goal changes."),
-        ui.text(`One request per selection · ${model === "session" ? "Each thread’s model" : model}`, { color: "text-weak", size: 12 }),
-        ui.row({ gap: 8 }, [
-          button(`Select all ${rows.length}`, () => select(true), running),
-          button("Clear", () => select(false), running || !selected.length, "ghost"),
+      const line = (text, props = {}) => ui.text(text, {
+        w: "full", minW: 0, truncate: true, help: text, size: 12, color: "text-weak", ...props,
+      })
+      const threadRow = row => {
+        const title = row.title || "Untitled thread"
+        const disabled = running || !!row.done
+        const toggle = value => {
+          if (running || row.done) return
+          row.selected = value
+          changed.Fire()
+        }
+        return ui.row({ key: row.id, w: "full", minW: 0, align: "start" }, [
+          ui.checkbox({
+            text: "", label: title, w: 24, checked: row.selected, disabled,
+            onChange: view.Handler(e => toggle(!!e.checked)),
+          }),
+          ui.col({
+            grow: 1, shrink: true, minW: 0, gap: 2,
+            ...(!disabled && { cursor: "pointer", onPress: view.Handler(() => toggle(!row.selected)) }),
+          }, [
+            line(title, { size: 13, color: "text-base" }),
+            line(row.detail || timestamp(row.updated), { color: row.failed ? "status-danger-strong" : "text-weak" }),
+          ]),
+        ])
+      }
+      return ui.col({ pad: 16, gap: 10, w: "full", minW: 0 }, [
+        ui.text("Refresh old titles", { weight: "semibold", size: 15, color: "text-strong" }),
+        line(scope.directory),
+        ui.col({ w: "full", minW: 0 }, [
+          ui.text("Refresh replaces selected titles, even manual ones.", { w: "full", wrap: true }),
+          ui.text("Titles then update when the goal changes.", { w: "full", wrap: true }),
         ]),
-        ...rows.slice(page * pageSize, (page + 1) * pageSize).map(row => ui.checkbox({
-          key: row.id, text: row.title || "Untitled thread", checked: row.selected,
-          description: row.done ? "Auto-rename enabled" : new Date(row.updated).toLocaleString(),
-          disabled: running || !!row.done,
-          onChange: view.Handler(e => { row.selected = !!e.checked; changed.Fire() }),
-        })),
-        ui.row({ gap: 8 }, [
+        line(`One request per thread · ${model === "session" ? "Each thread’s model" : model}`),
+        ui.row({ gap: 8, align: "center", wrap: true }, [
+          button(`Select all ${available}`, () => select(true), running || !available),
+          button("Clear", () => select(false), running || !selected.length, "ghost"),
+          ui.text(`${selected.length} selected`, { color: "text-weak", size: 12 }),
+        ]),
+        ...rows.slice(page * pageSize, (page + 1) * pageSize).map(threadRow),
+        ui.row({ gap: 8, align: "center", wrap: true }, [
           button("Previous", () => go(-1), !page),
           ui.text(`${page + 1} / ${count}`, { color: "text-weak" }),
           button("Next", () => go(1), page + 1 >= count),
         ]),
-        ui.text(progress || `${selected.length} selected`, { color: "text-weak", size: 12 }),
-        ui.row({ gap: 8 }, running ? [
-          button("Stop after this thread", () => { stop = true }),
+        ...(progress ? [ui.text(progress, { w: "full", wrap: true, size: 12 })] : []),
+        ...(notice ? [ui.text(notice, { w: "full", wrap: true, size: 12, color: "status-danger-strong" })] : []),
+        ui.row({ gap: 8, wrap: true, justify: "end" }, running ? [
+          button(stop ? "Stopping…" : "Stop after this thread", () => { stop = true; changed.Fire() }, stop),
         ] : [
           button("Close", () => dialog.Close()),
           button(`Refresh and enable (${selected.length})`, () => task.spawn(() => refresh(selected)), !selected.length, "primary"),

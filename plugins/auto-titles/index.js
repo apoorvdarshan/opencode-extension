@@ -7,6 +7,19 @@ const key = id => `auto-titles/thread/${id}`
 const busy = session => (session.time.busy ?? 0) > (session.time.idle ?? 0)
 const warn = () => console.warn("Auto Titles: could not complete the title check. Check the title model and OpenCode plugin settings.")
 
+// Provider messages can contain request data. Only send known categories to Desktop.
+function failureReason(error) {
+  const message = error?.message ?? ""
+  if (/weekly (?:usage )?limit/i.test(message)) return "weekly"
+  if (/quota|credit balance|usage limit|insufficient credits/i.test(message)) return "quota"
+  if (error?.reason === "rate_limit" || error?.status === 429) return "rate"
+  if (error?.reason === "authentication" || [401, 403].includes(error?.status)) return "auth"
+  if (error?.reason === "overloaded" || error?.status === 503) return "busy"
+  if (["TimeoutError", "AbortError"].includes(error?.name)) return "timeout"
+  if (["Generate.ModelNotFoundError", "Generate.UnsupportedModelError"].includes(error?._tag)) return "model"
+  return "provider"
+}
+
 export async function setup(ctx, options) {
   const configured = options.model ?? "session"
   parseModel(configured)
@@ -41,17 +54,27 @@ export async function setup(ctx, options) {
 
   async function generate(session, context, mode, fallbackModel) {
     const model = parseModel(await modelName()) ?? context.model ?? fallbackModel
-    if (!model || !context.request || signal.aborted) return
-    const { text } = await ctx.experimental.generate.text({
-      model, prompt: promptFor(context, mode === "automatic"),
-    }, { signal: AbortSignal.any([signal, AbortSignal.timeout(60_000)]) })
-    const title = cleanTitle(text)
-    if (!title || signal.aborted) return
+    if (signal.aborted) return { status: "skipped" }
+    if (!context.request) return { status: "skipped", reason: "empty" }
+    if (!model) return { status: "failed", reason: "model" }
+    const request = AbortSignal.any([signal, AbortSignal.timeout(60_000)])
+    let title
+    try {
+      const { text } = await ctx.experimental.generate.text({
+        model, prompt: promptFor(context, mode === "automatic"),
+      }, { signal: request })
+      title = cleanTitle(text)
+    } catch (error) {
+      if (mode !== "refresh") throw error
+      return { status: "failed", reason: failureReason(request.reason ?? error) }
+    }
+    if (!title) return mode === "refresh" ? { status: "failed", reason: "invalid" } : { status: "skipped" }
+    if (signal.aborted) return { status: "skipped" }
     const current = await get(session.id)
     if (!eligible(current) || current.title !== session.title ||
         current.time.busy !== session.time.busy ||
-        (mode !== "native" && (busy(current) || current.time.updated !== session.time.updated))) return
-    return title
+        (mode !== "native" && (busy(current) || current.time.updated !== session.time.updated))) return { status: "skipped" }
+    return { title }
   }
 
   // OpenCode calls this hook for initial naming and native Regenerate title.
@@ -65,7 +88,7 @@ export async function setup(ctx, options) {
       event.result = ""
       const context = conversation(session, await ctx.session.context({ sessionID }))
       if (!context) return
-      const title = await generate(session, context, "native", event.model)
+      const { title } = await generate(session, context, "native", event.model)
       if (!title) return
       await save(sessionID, { title: digest(title), last: context.id })
       event.result = title
@@ -81,7 +104,7 @@ export async function setup(ctx, options) {
     if (!context || state.last === context.id) return
     await save(sessionID, { ...state, last: context.id })
     if (!likelyShift(context)) return
-    const title = await generate(session, context, "automatic")
+    const { title } = await generate(session, context, "automatic")
     if (!title || title === session.title || signal.aborted) return
     await ctx.session.update({ sessionID, title })
     await save(sessionID, { title: digest(title), last: context.id })
@@ -137,12 +160,14 @@ export async function setup(ctx, options) {
         }
         if (action === "refresh" && state) return { status: "skipped" }
         const context = conversation(session, await ctx.session.context({ sessionID: id }))
-        if (!context) return { status: "skipped" }
-        const next = action === "refresh" ? await generate(session, context, "refresh") : title
+        if (!context) return { status: "skipped", reason: "empty" }
+        const result = action === "refresh" ? await generate(session, context, "refresh") : { title }
+        if (result.status) return result
+        const next = result.title
         if (!next || signal.aborted) return { status: "skipped" }
         if (next !== title) await ctx.session.update({ sessionID: id, title: next })
         await save(id, { title: digest(next), last: context.id })
-        return { status: "enabled" }
+        return { status: "enabled", title: next }
       })
     },
   })

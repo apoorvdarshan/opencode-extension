@@ -170,6 +170,28 @@ test("bulk selection checks preview freshness, respects pauses and enrolls only 
   expect(f.calls).toHaveLength(2)
 })
 
+test("refresh reports safe failure categories and preserves the existing title until a successful retry", async () => {
+  const f = await fixture()
+  await f.turn("Build a chess game")
+  const before = await f.preview()
+  const refresh = () => f.controls().change({ ...before, action: "refresh" })
+  for (const [error, reason] of [
+    [{ status: 429, message: "You've hit your weekly limit · private details" }, "weekly"],
+    [{ reason: "rate_limit" }, "rate"],
+    [{ status: 401 }, "auth"],
+    [{ reason: "overloaded" }, "busy"],
+    [{ message: "private provider error" }, "provider"],
+  ]) {
+    f.answer = () => { throw error }
+    expect(await refresh()).toEqual({ status: "failed", reason })
+    expect(await f.preview()).toEqual(before)
+  }
+  f.answer = () => "KEEP"
+  expect(await refresh()).toEqual({ status: "failed", reason: "invalid" })
+  f.answer = () => "Build a chess game"
+  expect(await refresh()).toEqual({ status: "enabled", title: "Build a chess game" })
+})
+
 test("ignore child, archived, busy and out-of-folder threads", async () => {
   const f = await fixture()
   await f.turn("Build a chess game")

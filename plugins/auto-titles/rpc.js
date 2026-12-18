@@ -16,7 +16,7 @@ export function registerControls(ctx, handlers) {
       },
       change: {
         input: object({ ...thread, action: { type: "string", enum: ["pause", "enable", "refresh"] } }),
-        output: object({ status: string }),
+        output: { ...object({ status: string, reason: string, title: string }), required: ["status"] },
       },
       model: { input: { ...object({ value: string }), required: [] }, output: object({ model: string }) },
     },
