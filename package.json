@@ -1,6 +1,6 @@
 {
   "name": "@apoorvdarshan/opencode-extension",
-  "version": "1.1.1",
+  "version": "1.1.2",
   "description": "Keep thread titles current, generate and edit images, and switch models automatically when a provider hits a limit in OpenCode V2.",
   "author": "Apoorv Darshan",
   "license": "MIT",
